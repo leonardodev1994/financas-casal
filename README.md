@@ -4,6 +4,19 @@ PWA mobile-first para registrar as entradas, os gastos e os compromissos de um
 casal. O Appwrite fornece autenticação, um espaço compartilhado por time e
 sincronização entre aparelhos. O Heroku serve o frontend.
 
+## Desenvolver pelo iPhone
+
+Sim, é possível continuar o projeto pelo iPhone usando o GitHub e o Copilot.
+Você pode pedir alterações ao Copilot e revisar os arquivos e diffs pelo
+GitHub. Para executar comandos e validar o projeto, use um GitHub Codespace
+pelo navegador, se esse recurso estiver habilitado para sua conta e repositório.
+
+No Codespace, siga a configuração abaixo e valide as alterações com
+`npm run build` e `npm run lint`. Para abrir o app durante o desenvolvimento,
+execute `npm run dev` e acesse a porta encaminhada pelo Codespaces. Este
+projeto é um app web/PWA, não um app iOS nativo; depois de publicado, pode ser
+acessado pelo Safari e adicionado à tela de início.
+
 ## Configuração do Appwrite
 
 1. Adicione uma plataforma **Web** ao projeto Appwrite. Inclua `localhost` para
