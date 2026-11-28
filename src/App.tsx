@@ -1,34 +1,24 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  addCommitment,
+  addTransaction,
+  appwriteChannels,
+  client,
+  loadHouseholdData,
+} from './appwrite'
+import { emptyData, type AppData, type Commitment, type Transaction, type TransactionKind } from './types'
 import './App.css'
 
-type TransactionKind = 'income' | 'expense'
 type Tab = 'overview' | 'transactions' | 'commitments'
 
-type Transaction = {
-  id: string
-  kind: TransactionKind
-  description: string
-  category: string
-  amountCents: number
-  date: string
+type AppProps = {
+  teamId: string
+  teamName: string
+  userName: string
+  onLogout: () => Promise<void>
+  onInvite: (email: string) => Promise<void>
 }
 
-type Commitment = {
-  id: string
-  name: string
-  amountCents: number
-  dueDay: number
-  startMonth: string
-  endDate: string
-  paidMonths: string[]
-}
-
-type AppData = {
-  transactions: Transaction[]
-  commitments: Commitment[]
-}
-
-const STORAGE_KEY = 'nosso-dinheiro-v1'
 const incomeCategories = ['Salário', 'Retirada', 'Outra entrada']
 const expenseCategories = [
   'Alimentação',
@@ -39,8 +29,6 @@ const expenseCategories = [
   'Dívida',
   'Outros',
 ]
-
-const emptyData: AppData = { transactions: [], commitments: [] }
 
 function localDateString(date = new Date()) {
   const year = date.getFullYear()
@@ -72,40 +60,22 @@ function parseAmount(value: string) {
   return Number.isFinite(amount) ? Math.round(amount * 100) : 0
 }
 
-function createId() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+function errorMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : 'Não foi possível sincronizar. Verifiquem a conexão e tentem novamente.'
 }
 
-function isAppData(value: unknown): value is AppData {
-  if (!value || typeof value !== 'object') return false
-  const data = value as Record<string, unknown>
-  return Array.isArray(data.transactions) && Array.isArray(data.commitments)
-}
-
-function readData(): AppData {
-  const saved = localStorage.getItem(STORAGE_KEY)
-  if (!saved) return emptyData
-  const parsed: unknown = JSON.parse(saved)
-  return isAppData(parsed) ? parsed : emptyData
-}
-
-function App() {
+function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
   const [today] = useState(() => new Date())
-  const [initialState] = useState(() => {
-    try {
-      return { data: readData(), storageError: false }
-    } catch {
-      return { data: emptyData, storageError: true }
-    }
-  })
-  const [data, setData] = useState<AppData>(initialState.data)
-  const [storageError, setStorageError] = useState(initialState.storageError)
+  const [data, setData] = useState<AppData | null>(null)
+  const [dataError, setDataError] = useState('')
+  const [saving, setSaving] = useState(false)
   const [activeTab, setActiveTab] = useState<Tab>('overview')
   const [transactionModal, setTransactionModal] = useState(false)
   const [commitmentModal, setCommitmentModal] = useState(false)
+  const [inviteModal, setInviteModal] = useState(false)
+  const [inviteError, setInviteError] = useState('')
   const [transactionKind, setTransactionKind] = useState<TransactionKind>('expense')
 
   const currentMonth = monthString(today)
@@ -114,19 +84,44 @@ function App() {
     year: 'numeric',
   }).format(today)
 
-  function persistData(nextData: AppData) {
+  const refreshData = useCallback(async () => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData))
-      setStorageError(false)
-    } catch {
-      setStorageError(true)
+      const currentData = await loadHouseholdData(teamId)
+      setData(currentData)
+      setDataError('')
+    } catch (error) {
+      setDataError(errorMessage(error))
     }
-    setData(nextData)
-  }
+  }, [teamId])
 
+  useEffect(() => {
+    let active = true
+    async function initialLoad() {
+      try {
+        const currentData = await loadHouseholdData(teamId)
+        if (!active) return
+        setData(currentData)
+        setDataError('')
+      } catch (error) {
+        if (active) setDataError(errorMessage(error))
+      }
+    }
+
+    void initialLoad()
+    const unsubscribe = client.subscribe(appwriteChannels(), () => {
+      void refreshData()
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [refreshData, teamId])
+
+  const dataLoading = data === null && !dataError
+  const visibleData = data ?? emptyData
   const monthTransactions = useMemo(
-    () => data.transactions.filter((item) => item.date.startsWith(currentMonth)),
-    [currentMonth, data.transactions],
+    () => visibleData.transactions.filter((item) => item.date.startsWith(currentMonth)),
+    [currentMonth, visibleData.transactions],
   )
 
   const totals = useMemo(() => {
@@ -141,16 +136,21 @@ function App() {
 
   const monthCommitments = useMemo(
     () =>
-      data.commitments.filter(
+      visibleData.commitments.filter(
         (item) =>
           item.startMonth <= currentMonth &&
           (!item.endDate || item.endDate.slice(0, 7) >= currentMonth),
       ),
-    [currentMonth, data.commitments],
+    [currentMonth, visibleData.commitments],
   )
 
+  const paidCommitmentIds = new Set(
+    monthTransactions
+      .map((item) => item.commitmentId)
+      .filter((id): id is string => Boolean(id)),
+  )
   const unpaidCommitments = monthCommitments.filter(
-    (item) => !item.paidMonths.includes(currentMonth),
+    (item) => !paidCommitmentIds.has(item.id),
   )
   const committedAmount = unpaidCommitments.reduce(
     (sum, item) => sum + item.amountCents,
@@ -161,7 +161,7 @@ function App() {
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5)
 
-  function saveTransaction(event: FormEvent<HTMLFormElement>) {
+  async function saveTransaction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const amountCents = parseAmount(String(form.get('amount') ?? ''))
@@ -169,22 +169,26 @@ function App() {
     if (amountCents <= 0 || !description) return
 
     const kind = String(form.get('kind')) as TransactionKind
-    const transaction: Transaction = {
-      id: createId(),
-      kind,
-      description,
-      category: String(form.get('category')),
-      amountCents,
-      date: String(form.get('date')),
+    setSaving(true)
+    setDataError('')
+    try {
+      await addTransaction(teamId, {
+        kind,
+        description,
+        category: String(form.get('category')),
+        amountCents,
+        date: String(form.get('date')),
+      })
+      await refreshData()
+      setTransactionModal(false)
+    } catch (error) {
+      setDataError(errorMessage(error))
+    } finally {
+      setSaving(false)
     }
-    persistData({
-      ...data,
-      transactions: [transaction, ...data.transactions],
-    })
-    setTransactionModal(false)
   }
 
-  function saveCommitment(event: FormEvent<HTMLFormElement>) {
+  async function saveCommitment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const amountCents = parseAmount(String(form.get('amount') ?? ''))
@@ -194,43 +198,62 @@ function App() {
     if (!name || amountCents <= 0 || !dueDate) return
     if (endDate && endDate < dueDate) return
 
-    const commitment: Commitment = {
-      id: createId(),
-      name,
-      amountCents,
-      dueDay: Number(dueDate.slice(8, 10)),
-      startMonth: dueDate.slice(0, 7),
-      endDate,
-      paidMonths: [],
+    setSaving(true)
+    setDataError('')
+    try {
+      await addCommitment(teamId, {
+        name,
+        amountCents,
+        dueDay: Number(dueDate.slice(8, 10)),
+        startMonth: dueDate.slice(0, 7),
+        endDate,
+      })
+      await refreshData()
+      setCommitmentModal(false)
+    } catch (error) {
+      setDataError(errorMessage(error))
+    } finally {
+      setSaving(false)
     }
-    persistData({
-      ...data,
-      commitments: [...data.commitments, commitment],
-    })
-    setCommitmentModal(false)
   }
 
-  function markCommitmentPaid(commitment: Commitment) {
-    if (commitment.paidMonths.includes(currentMonth)) return
+  async function markCommitmentPaid(commitment: Commitment) {
+    if (paidCommitmentIds.has(commitment.id)) return
 
-    const today = localDateString()
-    const transaction: Transaction = {
-      id: createId(),
-      kind: 'expense',
-      description: commitment.name,
-      category: 'Dívida',
-      amountCents: commitment.amountCents,
-      date: today,
+    setSaving(true)
+    setDataError('')
+    try {
+      await addTransaction(teamId, {
+        kind: 'expense',
+        description: commitment.name,
+        category: 'Dívida',
+        amountCents: commitment.amountCents,
+        date: localDateString(),
+        commitmentId: commitment.id,
+      })
+      await refreshData()
+    } catch (error) {
+      setDataError(errorMessage(error))
+    } finally {
+      setSaving(false)
     }
-    persistData({
-      ...data,
-      transactions: [transaction, ...data.transactions],
-      commitments: data.commitments.map((item) =>
-        item.id === commitment.id
-          ? { ...item, paidMonths: [...item.paidMonths, currentMonth] }
-          : item,
-      ),
-    })
+  }
+
+  async function submitInvitation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const email = String(form.get('email') ?? '').trim()
+    if (!email) return
+    setSaving(true)
+    setInviteError('')
+    try {
+      await onInvite(email)
+      setInviteModal(false)
+    } catch (error) {
+      setInviteError(errorMessage(error))
+    } finally {
+      setSaving(false)
+    }
   }
 
   function showTransactionForm(kind: TransactionKind = 'expense') {
@@ -252,9 +275,25 @@ function App() {
           <span>nosso dinheiro</span>
         </a>
         <div className="couple-badge">
-          <span className="avatar avatar-one">V</span>
-          <span className="avatar avatar-two">A</span>
-          <span>Vocês dois</span>
+          <span className="avatar avatar-one">
+            {userName.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="avatar avatar-two" aria-hidden="true">
+            +
+          </span>
+          <span className="team-name">{teamName}</span>
+          <button
+            className="header-link"
+            onClick={() => {
+              setInviteError('')
+              setInviteModal(true)
+            }}
+          >
+            Convidar
+          </button>
+          <button className="header-link" onClick={() => void onLogout()}>
+            Sair
+          </button>
         </div>
       </header>
 
@@ -275,18 +314,25 @@ function App() {
           </button>
         </div>
 
-        {storageError && (
-          <div className="notice notice-error" role="status">
-            Não foi possível acessar o armazenamento deste aparelho. Os
-            lançamentos podem não ficar salvos.
+        {dataError && (
+          <div className="notice notice-error" role="alert">
+            <span>{dataError}</span>
+            <button className="header-link" onClick={() => void refreshData()}>
+              Tentar novamente
+            </button>
+          </div>
+        )}
+        {dataLoading && (
+          <div className="notice notice-info" role="status">
+            Sincronizando os dados do casal…
           </div>
         )}
         <div className="notice notice-info">
           <span className="notice-icon" aria-hidden="true">
             i
           </span>
-          Protótipo: os dados ficam salvos apenas neste aparelho, ainda sem
-          sincronização entre celulares.
+          Os lançamentos são compartilhados com os membros deste espaço do
+          casal.
         </div>
 
         <nav className="tab-bar" aria-label="Navegação principal">
@@ -531,7 +577,7 @@ function App() {
                   .slice()
                   .sort((a, b) => a.dueDay - b.dueDay)
                   .map((item) => {
-                    const paid = item.paidMonths.includes(currentMonth)
+                    const paid = paidCommitmentIds.has(item.id)
                     return (
                       <article className="commitment-card" key={item.id}>
                         <div className="commitment-card-icon" aria-hidden="true">
@@ -553,6 +599,7 @@ function App() {
                           ) : (
                             <button
                               className="mark-paid-button"
+                              disabled={saving}
                               onClick={() => markCommitmentPaid(item)}
                             >
                               Marcar como pago
@@ -663,8 +710,12 @@ function App() {
             <p className="form-note">
               Os lançamentos serão salvos apenas neste aparelho nesta etapa.
             </p>
-            <button className="button button-primary form-submit" type="submit">
-              Salvar lançamento
+            <button
+              className="button button-primary form-submit"
+              type="submit"
+              disabled={saving}
+            >
+              {saving ? 'Salvando…' : 'Salvar lançamento'}
             </button>
           </form>
         </Modal>
@@ -717,8 +768,48 @@ function App() {
               O valor será considerado nos compromissos mensais até a data de
               término.
             </p>
-            <button className="button button-primary form-submit" type="submit">
-              Salvar compromisso
+            <button
+              className="button button-primary form-submit"
+              type="submit"
+              disabled={saving}
+            >
+              {saving ? 'Salvando…' : 'Salvar compromisso'}
+            </button>
+          </form>
+        </Modal>
+      )}
+
+      {inviteModal && (
+        <Modal
+          title="Convidar para o espaço do casal"
+          onClose={() => setInviteModal(false)}
+        >
+          <form className="form-stack" onSubmit={submitInvitation}>
+            {inviteError && (
+              <div className="notice notice-error" role="alert">
+                {inviteError}
+              </div>
+            )}
+            <label>
+              E-mail da pessoa que você quer convidar
+              <input
+                autoFocus
+                name="email"
+                type="email"
+                placeholder="nome@exemplo.com"
+                required
+              />
+            </label>
+            <p className="form-note">
+              A pessoa receberá um convite para criar o próprio acesso e ver os
+              dados compartilhados.
+            </p>
+            <button
+              className="button button-primary form-submit"
+              type="submit"
+              disabled={saving}
+            >
+              {saving ? 'Enviando…' : 'Enviar convite'}
             </button>
           </form>
         </Modal>

@@ -1,0 +1,385 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { ID, type Models } from 'appwrite'
+import {
+  AppwriteException,
+  account,
+  appwriteConfigured,
+  teams,
+} from './appwrite'
+import App from './App'
+import './auth.css'
+
+type AuthMode = 'login' | 'register'
+type Team = Models.Team<Models.Preferences>
+type User = Models.User<Models.Preferences>
+
+function messageFor(error: unknown) {
+  if (error instanceof AppwriteException || error instanceof Error) {
+    return error.message
+  }
+  return 'Ocorreu um erro. Tente novamente.'
+}
+
+function AppwriteApp() {
+  if (!appwriteConfigured) return <ConfigurationPage />
+  return <SessionGate />
+}
+
+function SessionGate() {
+  const [user, setUser] = useState<User | null>(null)
+  const [households, setHouseholds] = useState<Team[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function loadHouseholds() {
+    const result = await teams.list()
+    setHouseholds(result.teams)
+  }
+
+  useEffect(() => {
+    let active = true
+
+    async function initialize() {
+      try {
+        const params = new URLSearchParams(window.location.search)
+        const teamId = params.get('teamId')
+        const membershipId = params.get('membershipId')
+        const userId = params.get('userId')
+        const secret = params.get('secret')
+
+        if (teamId && membershipId && userId && secret) {
+          await teams.updateMembershipStatus({
+            teamId,
+            membershipId,
+            userId,
+            secret,
+          })
+          window.history.replaceState({}, '', window.location.pathname)
+        }
+
+        const currentUser = await account.get()
+        if (!active) return
+        setUser(currentUser)
+        await loadHouseholds()
+      } catch (caught) {
+        if (
+          caught instanceof AppwriteException &&
+          caught.code === 401 &&
+          active
+        ) {
+          setUser(null)
+          setHouseholds([])
+          return
+        }
+        if (active) setError(messageFor(caught))
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    void initialize()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function authenticate(
+    mode: AuthMode,
+    name: string,
+    email: string,
+    password: string,
+  ) {
+    setBusy(true)
+    setError('')
+    try {
+      if (mode === 'register') {
+        await account.create({
+          userId: ID.unique(),
+          email,
+          password,
+          name,
+        })
+      }
+      await account.createEmailPasswordSession({ email, password })
+      const currentUser = await account.get()
+      setUser(currentUser)
+      await loadHouseholds()
+    } catch (caught) {
+      setError(messageFor(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function createHousehold(name: string) {
+    setBusy(true)
+    setError('')
+    try {
+      const household = await teams.create({
+        teamId: ID.unique(),
+        name,
+      })
+      setHouseholds([household])
+    } catch (caught) {
+      setError(messageFor(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function inviteMember(email: string) {
+    const household = households[0]
+    if (!household) throw new Error('Crie o espaço do casal antes de convidar.')
+    await teams.createMembership({
+      teamId: household.$id,
+      roles: ['member'],
+      email,
+      url: `${window.location.origin}${window.location.pathname}`,
+    })
+  }
+
+  async function logout() {
+    setBusy(true)
+    setError('')
+    try {
+      await account.deleteSession({ sessionId: 'current' })
+      setUser(null)
+      setHouseholds([])
+    } catch (caught) {
+      setError(messageFor(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loading) return <MessagePage text="Conectando com segurança…" />
+  if (!user) {
+    return (
+      <AuthenticationPage
+        busy={busy}
+        error={error}
+        onSubmit={authenticate}
+      />
+    )
+  }
+
+  const household = households[0]
+  if (!household) {
+    return (
+      <HouseholdPage
+        busy={busy}
+        error={error}
+        onCreate={createHousehold}
+        userName={user.name || user.email}
+      />
+    )
+  }
+
+  return (
+    <>
+      {error && (
+        <div className="auth-global-error" role="alert">
+          {error}
+        </div>
+      )}
+      <App
+        key={household.$id}
+        teamId={household.$id}
+        teamName={household.name}
+        userName={user.name || user.email}
+        onLogout={logout}
+        onInvite={inviteMember}
+      />
+    </>
+  )
+}
+
+function ConfigurationPage() {
+  return (
+    <MessagePage
+      title="Falta configurar o Appwrite"
+      text="Configure o endpoint, o Project ID, o banco de dados e as duas coleções nas variáveis VITE_APPWRITE_* para ativar login e sincronização."
+    />
+  )
+}
+
+function MessagePage({
+  title = 'Nosso Dinheiro',
+  text,
+}: {
+  title?: string
+  text: string
+}) {
+  return (
+    <main className="auth-page">
+      <section className="auth-card message-card">
+        <span className="brand-mark" aria-hidden="true">
+          n
+        </span>
+        <p className="eyebrow">NOSSO DINHEIRO</p>
+        <h1>{title}</h1>
+        <p className="auth-description">{text}</p>
+      </section>
+    </main>
+  )
+}
+
+function AuthenticationPage({
+  busy,
+  error,
+  onSubmit,
+}: {
+  busy: boolean
+  error: string
+  onSubmit: (
+    mode: AuthMode,
+    name: string,
+    email: string,
+    password: string,
+  ) => Promise<void>
+}) {
+  const [mode, setMode] = useState<AuthMode>('login')
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    await onSubmit(
+      mode,
+      String(form.get('name') ?? '').trim(),
+      String(form.get('email') ?? '').trim(),
+      String(form.get('password') ?? ''),
+    )
+  }
+
+  return (
+    <main className="auth-page">
+      <section className="auth-card">
+        <span className="brand-mark" aria-hidden="true">
+          n
+        </span>
+        <p className="eyebrow">FINANÇAS DO CASAL</p>
+        <h1>{mode === 'login' ? 'Boas-vindas de volta' : 'Criar seu acesso'}</h1>
+        <p className="auth-description">
+          Acessem com contas individuais para compartilhar o mesmo espaço
+          financeiro.
+        </p>
+        {error && (
+          <div className="notice notice-error" role="alert">
+            {error}
+          </div>
+        )}
+        <form className="form-stack" onSubmit={handleSubmit}>
+          {mode === 'register' && (
+            <label>
+              Seu nome
+              <input name="name" autoComplete="name" required maxLength={70} />
+            </label>
+          )}
+          <label>
+            E-mail
+            <input
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+            />
+          </label>
+          <label>
+            Senha
+            <input
+              name="password"
+              type="password"
+              autoComplete={
+                mode === 'login' ? 'current-password' : 'new-password'
+              }
+              minLength={8}
+              required
+            />
+          </label>
+          <button
+            className="button button-primary form-submit"
+            type="submit"
+            disabled={busy}
+          >
+            {busy
+              ? 'Aguarde…'
+              : mode === 'login'
+                ? 'Entrar'
+                : 'Criar conta'}
+          </button>
+        </form>
+        <button
+          className="auth-mode-button"
+          onClick={() =>
+            setMode((current) => (current === 'login' ? 'register' : 'login'))
+          }
+        >
+          {mode === 'login'
+            ? 'Ainda não tem acesso? Criar conta'
+            : 'Já tem conta? Entrar'}
+        </button>
+      </section>
+    </main>
+  )
+}
+
+function HouseholdPage({
+  busy,
+  error,
+  onCreate,
+  userName,
+}: {
+  busy: boolean
+  error: string
+  onCreate: (name: string) => Promise<void>
+  userName: string
+}) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('name') ?? '').trim()
+    if (name) await onCreate(name)
+  }
+
+  return (
+    <main className="auth-page">
+      <section className="auth-card">
+        <span className="brand-mark" aria-hidden="true">
+          n
+        </span>
+        <p className="eyebrow">PRIMEIRO PASSO</p>
+        <h1>Crie o espaço de vocês</h1>
+        <p className="auth-description">
+          Olá, {userName}. Crie o espaço compartilhado; depois convide sua
+          esposa pelo e-mail dela.
+        </p>
+        {error && (
+          <div className="notice notice-error" role="alert">
+            {error}
+          </div>
+        )}
+        <form className="form-stack" onSubmit={handleSubmit}>
+          <label>
+            Nome do espaço
+            <input
+              name="name"
+              defaultValue="Nosso espaço"
+              required
+              maxLength={70}
+            />
+          </label>
+          <button
+            className="button button-primary form-submit"
+            type="submit"
+            disabled={busy}
+          >
+            {busy ? 'Criando…' : 'Criar espaço'}
+          </button>
+        </form>
+      </section>
+    </main>
+  )
+}
+
+export default AppwriteApp

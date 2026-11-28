@@ -1,24 +1,49 @@
 # Nosso Dinheiro
 
-Protótipo mobile-first para acompanhar entradas, gastos e compromissos fixos de
-um casal. Os dados ficam no armazenamento local do navegador; não há login nem
-sincronização entre aparelhos nesta etapa.
+PWA mobile-first para registrar as entradas, os gastos e os compromissos de um
+casal. O Appwrite fornece autenticação, um espaço compartilhado por time e
+sincronização entre aparelhos. O Heroku serve o frontend.
 
-## Executar localmente
+## Configuração do Appwrite
+
+1. Adicione uma plataforma **Web** ao projeto Appwrite. Inclua `localhost` para
+   desenvolvimento e, após criar o Heroku app, o hostname exato dele (por
+   exemplo, `meu-app.herokuapp.com`).
+2. Crie o banco `financas-casal`.
+3. Crie as coleções `transactions` e `commitments`, habilite **Document
+   Security** e conceda somente permissão de criação a usuários autenticados no
+   nível da coleção. Não conceda leitura pública nem leitura geral da coleção.
+4. Adicione os atributos e um índice ascendente `householdId` em cada coleção:
+
+| Coleção | Atributos |
+| --- | --- |
+| `transactions` | `householdId` string(36), `kind` string(12), `description` string(70), `category` string(30), `amountCents` integer, `date` string(10), `commitmentId` string(36, opcional) |
+| `commitments` | `householdId` string(36), `name` string(70), `amountCents` integer, `dueDay` integer, `startMonth` string(7), `endDate` string(10, opcional) |
+
+O app grava permissões de leitura e atualização para o time do casal em cada
+documento. Não use permissões públicas.
+
+## Desenvolvimento local
 
 ```sh
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-Para validar a versão de produção:
+`.env.local` contém somente configuração pública do cliente Appwrite, nunca
+uma API key. O Vite executa em `http://localhost:5173`.
 
-```sh
-npm run lint
-npm run build
-npm run preview
-```
+## Publicar no Heroku
 
-O app pode ser instalado como PWA quando publicado em uma origem HTTPS. A
-sincronização entre celulares exigirá um backend e autenticação, que ainda não
-fazem parte deste protótipo.
+Configure estas variáveis no Heroku antes de compilar:
+
+- `VITE_APPWRITE_ENDPOINT`
+- `VITE_APPWRITE_PROJECT_ID`
+- `VITE_APPWRITE_DATABASE_ID`
+- `VITE_APPWRITE_TRANSACTIONS_COLLECTION_ID`
+- `VITE_APPWRITE_COMMITMENTS_COLLECTION_ID`
+
+Conecte o repositório ao Heroku e publique a branch `main`. Depois, adicione o
+domínio `*.herokuapp.com` como plataforma Web no Appwrite. O `Procfile` inicia
+o servidor Express e o build do Vite é executado durante a publicação.
