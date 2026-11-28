@@ -1,0 +1,18 @@
+{
+  "name": "Nosso Dinheiro",
+  "short_name": "Nosso Dinheiro",
+  "description": "As finanças do casal, com simplicidade.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fbfbf8",
+  "theme_color": "#2f6848",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
