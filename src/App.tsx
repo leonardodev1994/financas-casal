@@ -625,7 +625,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
 
       <footer className="app-footer">
         <span>Feito para cuidar do dinheiro juntos.</span>
-        <span>Os dados ficam neste aparelho.</span>
+        <span>Os dados são sincronizados pelo Appwrite no espaço do casal.</span>
       </footer>
 
       {transactionModal && (
@@ -708,7 +708,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
               </select>
             </label>
             <p className="form-note">
-              Os lançamentos serão salvos apenas neste aparelho nesta etapa.
+              O lançamento será salvo no espaço do casal e sincronizado entre vocês.
             </p>
             <button
               className="button button-primary form-submit"

@@ -199,7 +199,7 @@ function ConfigurationPage() {
   return (
     <MessagePage
       title="Falta configurar o Appwrite"
-      text="Configure o endpoint, o Project ID, o banco de dados e as duas coleções nas variáveis VITE_APPWRITE_* para ativar login e sincronização."
+      text="Configure o endpoint, o Project ID, o banco TablesDB e as duas tabelas nas variáveis VITE_APPWRITE_* para ativar login e sincronização."
     />
   )
 }
