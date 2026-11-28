@@ -2,11 +2,11 @@ import {
   Account,
   AppwriteException,
   Client,
-  Databases,
   ID,
   Permission,
   Query,
   Role,
+  TablesDB,
   Teams,
   type Models,
 } from 'appwrite'
@@ -16,10 +16,10 @@ const config = {
   endpoint: import.meta.env.VITE_APPWRITE_ENDPOINT as string | undefined,
   projectId: import.meta.env.VITE_APPWRITE_PROJECT_ID as string | undefined,
   databaseId: import.meta.env.VITE_APPWRITE_DATABASE_ID as string | undefined,
-  transactionsCollectionId: import.meta.env
-    .VITE_APPWRITE_TRANSACTIONS_COLLECTION_ID as string | undefined,
-  commitmentsCollectionId: import.meta.env
-    .VITE_APPWRITE_COMMITMENTS_COLLECTION_ID as string | undefined,
+  transactionsTableId: import.meta.env
+    .VITE_APPWRITE_TRANSACTIONS_TABLE_ID as string | undefined,
+  commitmentsTableId: import.meta.env
+    .VITE_APPWRITE_COMMITMENTS_TABLE_ID as string | undefined,
 }
 
 export const appwriteConfigured = Object.values(config).every(Boolean)
@@ -30,10 +30,10 @@ if (config.endpoint && config.projectId) {
 }
 
 export const account = new Account(client)
-export const databases = new Databases(client)
+export const tablesDB = new TablesDB(client)
 export const teams = new Teams(client)
 
-type TransactionRow = Models.Document & {
+type TransactionRow = Models.Row & {
   householdId: string
   kind: string
   description: string
@@ -43,7 +43,7 @@ type TransactionRow = Models.Document & {
   commitmentId?: string
 }
 
-type CommitmentRow = Models.Document & {
+type CommitmentRow = Models.Row & {
   householdId: string
   name: string
   amountCents: number
@@ -55,8 +55,8 @@ type CommitmentRow = Models.Document & {
 function requireDatabaseConfig() {
   if (
     !config.databaseId ||
-    !config.transactionsCollectionId ||
-    !config.commitmentsCollectionId
+    !config.transactionsTableId ||
+    !config.commitmentsTableId
   ) {
     throw new Error('A configuração do banco Appwrite está incompleta.')
   }
@@ -70,18 +70,18 @@ function householdPermissions(teamId: string) {
   ]
 }
 
-async function listAllDocuments<Document extends Models.Document>(
-  collectionId: string,
+async function listAllRows<Row extends Models.Row>(
+  tableId: string,
   teamId: string,
 ) {
-  const documents: Document[] = []
+  const rows: Row[] = []
   const pageSize = 100
   let offset = 0
 
   while (true) {
-    const page = await databases.listDocuments<Document>({
+    const page = await tablesDB.listRows<Row>({
       databaseId: config.databaseId!,
-      collectionId,
+      tableId,
       queries: [
         Query.equal('householdId', teamId),
         Query.limit(pageSize),
@@ -89,8 +89,8 @@ async function listAllDocuments<Document extends Models.Document>(
       ],
       ttl: 0,
     })
-    documents.push(...page.documents)
-    if (page.documents.length < pageSize) return documents
+    rows.push(...page.rows)
+    if (page.rows.length < pageSize) return rows
     offset += pageSize
   }
 }
@@ -141,12 +141,12 @@ function mapCommitment(row: CommitmentRow): Commitment {
 export async function loadHouseholdData(teamId: string): Promise<AppData> {
   requireDatabaseConfig()
   const [transactions, commitments] = await Promise.all([
-    listAllDocuments<TransactionRow>(
-      config.transactionsCollectionId!,
+    listAllRows<TransactionRow>(
+      config.transactionsTableId!,
       teamId,
     ),
-    listAllDocuments<CommitmentRow>(
-      config.commitmentsCollectionId!,
+    listAllRows<CommitmentRow>(
+      config.commitmentsTableId!,
       teamId,
     ),
   ])
@@ -161,10 +161,10 @@ export async function addTransaction(
   transaction: Omit<Transaction, 'id'>,
 ) {
   requireDatabaseConfig()
-  return databases.createDocument({
+  return tablesDB.createRow({
     databaseId: config.databaseId!,
-    collectionId: config.transactionsCollectionId!,
-    documentId: ID.unique(),
+    tableId: config.transactionsTableId!,
+    rowId: ID.unique(),
     data: { ...transaction, householdId: teamId },
     permissions: householdPermissions(teamId),
   })
@@ -175,10 +175,10 @@ export async function addCommitment(
   commitment: Omit<Commitment, 'id'>,
 ) {
   requireDatabaseConfig()
-  return databases.createDocument({
+  return tablesDB.createRow({
     databaseId: config.databaseId!,
-    collectionId: config.commitmentsCollectionId!,
-    documentId: ID.unique(),
+    tableId: config.commitmentsTableId!,
+    rowId: ID.unique(),
     data: { ...commitment, householdId: teamId },
     permissions: householdPermissions(teamId),
   })
@@ -187,8 +187,8 @@ export async function addCommitment(
 export function appwriteChannels() {
   requireDatabaseConfig()
   return [
-    `databases.${config.databaseId}.collections.${config.transactionsCollectionId}.documents`,
-    `databases.${config.databaseId}.collections.${config.commitmentsCollectionId}.documents`,
+    `tablesdb.${config.databaseId}.tables.${config.transactionsTableId}.rows`,
+    `tablesdb.${config.databaseId}.tables.${config.commitmentsTableId}.rows`,
   ]
 }
 
