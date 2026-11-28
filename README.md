@@ -22,19 +22,19 @@ acessado pelo Safari e adicionado à tela de início.
 1. Adicione uma plataforma **Web** ao projeto Appwrite. Inclua `localhost` para
    desenvolvimento e, após criar o Heroku app, o hostname exato dele (por
    exemplo, `meu-app.herokuapp.com`).
-2. Crie o banco `financas-casal`.
-3. Crie as coleções `transactions` e `commitments`, habilite **Document
-   Security** e conceda somente permissão de criação a usuários autenticados no
-   nível da coleção. Não conceda leitura pública nem leitura geral da coleção.
-4. Adicione os atributos e um índice ascendente `householdId` em cada coleção:
+2. Crie o banco usando **TablesDB**, com o ID `financas-casal`.
+3. Crie as tabelas `transactions` e `commitments`, habilite **Row Security** e
+   conceda somente permissão de criação a usuários autenticados no nível da
+   tabela. Não conceda leitura pública nem leitura geral da tabela.
+4. Adicione as colunas e um índice ascendente `householdId` em cada tabela:
 
-| Coleção | Atributos |
+| Tabela | Colunas |
 | --- | --- |
 | `transactions` | `householdId` string(36), `kind` string(12), `description` string(70), `category` string(30), `amountCents` integer, `date` string(10), `commitmentId` string(36, opcional) |
 | `commitments` | `householdId` string(36), `name` string(70), `amountCents` integer, `dueDay` integer, `startMonth` string(7), `endDate` string(10, opcional) |
 
 O app grava permissões de leitura e atualização para o time do casal em cada
-documento. Não use permissões públicas.
+linha. Não use permissões públicas.
 
 ## Desenvolvimento local
 
@@ -54,8 +54,8 @@ Configure estas variáveis no Heroku antes de compilar:
 - `VITE_APPWRITE_ENDPOINT`
 - `VITE_APPWRITE_PROJECT_ID`
 - `VITE_APPWRITE_DATABASE_ID`
-- `VITE_APPWRITE_TRANSACTIONS_COLLECTION_ID`
-- `VITE_APPWRITE_COMMITMENTS_COLLECTION_ID`
+- `VITE_APPWRITE_TRANSACTIONS_TABLE_ID`
+- `VITE_APPWRITE_COMMITMENTS_TABLE_ID`
 
 Conecte o repositório ao Heroku e publique a branch `main`. Depois, adicione o
 domínio `*.herokuapp.com` como plataforma Web no Appwrite. O `Procfile` inicia
