@@ -23,7 +23,7 @@ acessado pelo Safari e adicionado à tela de início.
    desenvolvimento e, após criar o Heroku app, o hostname exato dele (por
    exemplo, `meu-app.herokuapp.com`).
 2. Crie o banco usando **TablesDB**, com o ID `financas-casal`.
-3. Crie as tabelas `transactions` e `commitments`, habilite **Row Security** e
+3. Crie as tabelas `transactions`, `commitments` e `planning`, habilite **Row Security** e
    conceda somente permissão de criação a usuários autenticados no nível da
    tabela. Não conceda leitura pública nem leitura geral da tabela.
 4. Adicione as colunas e um índice ascendente `householdId` em cada tabela:
@@ -32,6 +32,13 @@ acessado pelo Safari e adicionado à tela de início.
 | --- | --- |
 | `transactions` | `householdId` string(36), `kind` string(12), `description` string(70), `category` string(30), `amountCents` integer, `date` string(10), `commitmentId` string(36, opcional) |
 | `commitments` | `householdId` string(36), `name` string(70), `amountCents` integer, `dueDay` integer, `startMonth` string(7), `endDate` string(10, opcional) |
+| `planning` | `householdId` string(36), `kind` string(12), `payload` text |
+
+Crie também o índice ascendente `householdId` na tabela `planning`. Como nas
+outras tabelas, habilite Row Security e conceda apenas `CREATE` a usuários
+autenticados no nível da tabela. O app grava `READ`, `UPDATE` e `DELETE` nas
+linhas para o time do casal. Essa tabela guarda orçamentos, metas de economia,
+contas/cartões cadastrados manualmente e planos de quitação de dívidas.
 
 O app grava permissões de leitura e atualização para o time do casal em cada
 linha. Não use permissões públicas.
@@ -63,7 +70,8 @@ o servidor Express e o build do Vite é executado durante a publicação.
 
 ### Checklist de publicação
 
-1. No Appwrite, confirme as duas tabelas e o índice ascendente de `householdId`.
+1. No Appwrite, confirme as três tabelas e o índice ascendente de `householdId`
+   em cada uma.
    Row Security precisa estar ligado; conceda `CREATE` aos usuários autenticados
    na tabela, sem `READ` geral. O app concede `READ` e `UPDATE` ao time em cada
    linha criada.

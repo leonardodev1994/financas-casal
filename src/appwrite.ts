@@ -10,7 +10,16 @@ import {
   Teams,
   type Models,
 } from 'appwrite'
-import type { AppData, Commitment, Transaction } from './types'
+import type {
+  Account as PlanningAccount,
+  AppData,
+  Budget,
+  Commitment,
+  DebtPlan,
+  PlanningKind,
+  SavingsGoal,
+  Transaction,
+} from './types'
 
 const config = {
   endpoint: import.meta.env.VITE_APPWRITE_ENDPOINT as string | undefined,
@@ -20,6 +29,7 @@ const config = {
     .VITE_APPWRITE_TRANSACTIONS_TABLE_ID as string | undefined,
   commitmentsTableId: import.meta.env
     .VITE_APPWRITE_COMMITMENTS_TABLE_ID as string | undefined,
+  planningTableId: 'planning',
 }
 
 export const appwriteConfigured = Object.values(config).every(Boolean)
@@ -50,6 +60,12 @@ type CommitmentRow = Models.Row & {
   dueDay: number
   startMonth: string
   endDate?: string | null
+}
+
+type PlanningRow = Models.Row & {
+  householdId: string
+  kind: PlanningKind
+  payload: string
 }
 
 function requireDatabaseConfig() {
@@ -159,9 +175,38 @@ function mapCommitment(row: CommitmentRow): Commitment {
   }
 }
 
+function mapPlanningRow(row: PlanningRow) {
+  const value = JSON.parse(row.payload) as Record<string, unknown>
+  if (row.kind === 'budget') {
+    return {
+      kind: row.kind,
+      value: { ...value, id: row.$id } as unknown as Budget,
+    }
+  }
+  if (row.kind === 'goal') {
+    return {
+      kind: row.kind,
+      value: { ...value, id: row.$id } as unknown as SavingsGoal,
+    }
+  }
+  if (row.kind === 'account') {
+    return {
+      kind: row.kind,
+      value: { ...value, id: row.$id } as unknown as PlanningAccount,
+    }
+  }
+  if (row.kind !== 'debt') {
+    throw new Error(`Tipo de planejamento inválido: ${row.kind}`)
+  }
+  return {
+    kind: row.kind,
+    value: { ...value, id: row.$id } as unknown as DebtPlan,
+  }
+}
+
 export async function loadHouseholdData(teamId: string): Promise<AppData> {
   requireDatabaseConfig()
-  const [transactions, commitments] = await Promise.all([
+  const [transactions, commitments, planningResult] = await Promise.all([
     listAllRows<TransactionRow>(
       config.transactionsTableId!,
       teamId,
@@ -170,11 +215,84 @@ export async function loadHouseholdData(teamId: string): Promise<AppData> {
       config.commitmentsTableId!,
       teamId,
     ),
+    listAllRows<PlanningRow>(config.planningTableId, teamId)
+      .then((rows) => ({ rows, error: '' }))
+      .catch((error: unknown) => ({
+        rows: [] as PlanningRow[],
+        error:
+          error instanceof Error
+            ? error.message
+            : 'A tabela de planejamento ainda não está configurada no Appwrite.',
+      })),
   ])
+  let planningItems: ReturnType<typeof mapPlanningRow>[] = []
+  let planningError = planningResult.error
+  if (!planningError) {
+    try {
+      planningItems = planningResult.rows.map(mapPlanningRow)
+    } catch (error) {
+      planningError =
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível ler os dados de planejamento.'
+    }
+  }
   return {
     transactions: transactions.map(mapTransaction),
     commitments: commitments.map(mapCommitment),
+    budgets: planningItems
+      .filter((item) => item.kind === 'budget')
+      .map((item) => item.value as Budget),
+    goals: planningItems
+      .filter((item) => item.kind === 'goal')
+      .map((item) => item.value as SavingsGoal),
+    accounts: planningItems
+      .filter((item) => item.kind === 'account')
+      .map((item) => item.value as PlanningAccount),
+    debts: planningItems
+      .filter((item) => item.kind === 'debt')
+      .map((item) => item.value as DebtPlan),
+    planningError,
   }
+}
+
+export async function addPlanningItem(
+  teamId: string,
+  kind: PlanningKind,
+  payload: object,
+) {
+  requireDatabaseConfig()
+  return tablesDB.createRow({
+    databaseId: config.databaseId!,
+    tableId: config.planningTableId,
+    rowId: ID.unique(),
+    data: {
+      householdId: teamId,
+      kind,
+      payload: JSON.stringify(payload),
+    },
+    permissions: householdPermissions(teamId),
+  })
+}
+
+export async function updatePlanningItem(
+  teamId: string,
+  rowId: string,
+  kind: PlanningKind,
+  payload: object,
+) {
+  requireDatabaseConfig()
+  return tablesDB.updateRow({
+    databaseId: config.databaseId!,
+    tableId: config.planningTableId,
+    rowId,
+    data: { kind, payload: JSON.stringify(payload) },
+    permissions: householdPermissions(teamId),
+  })
+}
+
+export async function deletePlanningItem(teamId: string, rowId: string) {
+  return deleteHouseholdRow(config.planningTableId, rowId, teamId)
 }
 
 export async function addTransaction(
@@ -270,6 +388,7 @@ export function appwriteChannels() {
   return [
     `tablesdb.${config.databaseId}.tables.${config.transactionsTableId}.rows`,
     `tablesdb.${config.databaseId}.tables.${config.commitmentsTableId}.rows`,
+    `tablesdb.${config.databaseId}.tables.${config.planningTableId}.rows`,
   ]
 }
 
