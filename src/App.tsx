@@ -36,6 +36,7 @@ type AppProps = {
   userName: string
   onLogout: () => Promise<void>
   onInvite: (email: string) => Promise<void>
+  onChangePassword: (password: string, oldPassword: string) => Promise<void>
 }
 
 const incomeCategories = ['Salário', 'Retirada', 'Outra entrada']
@@ -134,7 +135,7 @@ function errorMessage(error: unknown) {
     : 'Não foi possível sincronizar. Verifiquem a conexão e tentem novamente.'
 }
 
-function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
+function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword }: AppProps) {
   const [today] = useState(() => new Date())
   const [data, setData] = useState<AppData | null>(null)
   const [dataError, setDataError] = useState('')
@@ -156,6 +157,9 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
   const [inviteError, setInviteError] = useState('')
   const [inviteSentEmail, setInviteSentEmail] = useState('')
   const [inviteMessageCopied, setInviteMessageCopied] = useState(false)
+  const [passwordModal, setPasswordModal] = useState(false)
+  const [passwordError, setPasswordError] = useState('')
+  const [passwordUpdated, setPasswordUpdated] = useState(false)
   const [transactionKind, setTransactionKind] = useState<TransactionKind>('expense')
 
   useEffect(() => {
@@ -688,6 +692,31 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
     }
   }
 
+  async function submitPasswordChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const password = String(form.get('newPassword') ?? '')
+    const confirmation = String(form.get('confirmPassword') ?? '')
+    if (password !== confirmation) {
+      setPasswordError('As senhas não conferem.')
+      return
+    }
+
+    setSaving(true)
+    setPasswordError('')
+    try {
+      await onChangePassword(
+        password,
+        String(form.get('oldPassword') ?? ''),
+      )
+      setPasswordUpdated(true)
+    } catch (error) {
+      setPasswordError(errorMessage(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   function showTransactionForm(kind: TransactionKind = 'expense') {
     setEditingTransaction(null)
     setTransactionKind(kind)
@@ -735,6 +764,16 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
             }}
           >
             Convidar
+          </button>
+          <button
+            className="header-link"
+            onClick={() => {
+              setPasswordError('')
+              setPasswordUpdated(false)
+              setPasswordModal(true)
+            }}
+          >
+            Alterar senha
           </button>
           <button className="header-link" onClick={() => void onLogout()}>
             Sair
@@ -1823,6 +1862,76 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
                 disabled={saving}
               >
                 {saving ? 'Enviando…' : 'Enviar convite'}
+              </button>
+            </form>
+          )}
+        </Modal>
+      )}
+
+      {passwordModal && (
+        <Modal
+          title="Alterar senha"
+          onClose={() => setPasswordModal(false)}
+        >
+          {passwordUpdated ? (
+            <div className="form-stack">
+              <div className="notice notice-info" role="status">
+                Senha atualizada. Use a nova senha nos próximos acessos.
+              </div>
+              <button
+                className="button button-primary form-submit"
+                type="button"
+                onClick={() => setPasswordModal(false)}
+              >
+                Concluir
+              </button>
+            </div>
+          ) : (
+            <form className="form-stack" onSubmit={submitPasswordChange}>
+              {passwordError && (
+                <div className="notice notice-error" role="alert">
+                  {passwordError}
+                </div>
+              )}
+              <p className="form-note">
+                Quem entrou por convite pode definir a senha agora. Se já tinha
+                uma senha, informe a atual; no primeiro acesso por convite,
+                deixe esse campo vazio.
+              </p>
+              <label>
+                Senha atual <span className="optional-label">(opcional)</span>
+                <input
+                  name="oldPassword"
+                  type="password"
+                  autoComplete="current-password"
+                />
+              </label>
+              <label>
+                Nova senha
+                <input
+                  name="newPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                />
+              </label>
+              <label>
+                Confirme a nova senha
+                <input
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                />
+              </label>
+              <button
+                className="button button-primary form-submit"
+                type="submit"
+                disabled={saving}
+              >
+                {saving ? 'Salvando…' : 'Salvar nova senha'}
               </button>
             </form>
           )}
