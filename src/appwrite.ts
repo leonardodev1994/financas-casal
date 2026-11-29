@@ -161,6 +161,14 @@ export async function addTransaction(
   transaction: Omit<Transaction, 'id'>,
 ) {
   requireDatabaseConfig()
+  if (
+    transaction.description.length > 70 ||
+    transaction.category.length > 30 ||
+    transaction.date.length !== 10 ||
+    (transaction.commitmentId && transaction.commitmentId.length > 36)
+  ) {
+    throw new Error('Confira os limites dos campos do lançamento.')
+  }
   return tablesDB.createRow({
     databaseId: config.databaseId!,
     tableId: config.transactionsTableId!,
@@ -175,11 +183,21 @@ export async function addCommitment(
   commitment: Omit<Commitment, 'id'>,
 ) {
   requireDatabaseConfig()
+  if (
+    commitment.name.length > 70 ||
+    commitment.startMonth.length !== 7 ||
+    (commitment.endDate && commitment.endDate.length !== 10) ||
+    commitment.dueDay < 1 ||
+    commitment.dueDay > 31
+  ) {
+    throw new Error('Confira os limites dos campos do compromisso.')
+  }
+  const { endDate, ...commitmentData } = commitment
   return tablesDB.createRow({
     databaseId: config.databaseId!,
     tableId: config.commitmentsTableId!,
     rowId: ID.unique(),
-    data: { ...commitment, householdId: teamId },
+    data: { ...commitmentData, ...(endDate ? { endDate } : {}), householdId: teamId },
     permissions: householdPermissions(teamId),
   })
 }

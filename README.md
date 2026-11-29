@@ -60,3 +60,20 @@ Configure estas variáveis no Heroku antes de compilar:
 Conecte o repositório ao Heroku e publique a branch `main`. Depois, adicione o
 domínio `*.herokuapp.com` como plataforma Web no Appwrite. O `Procfile` inicia
 o servidor Express e o build do Vite é executado durante a publicação.
+
+### Checklist de publicação
+
+1. No Appwrite, confirme as duas tabelas e o índice ascendente de `householdId`.
+   Row Security precisa estar ligado; conceda `CREATE` aos usuários autenticados
+   na tabela, sem `READ` geral. O app concede `READ` e `UPDATE` ao time em cada
+   linha criada.
+2. Crie o app no Heroku e configure as cinco variáveis `VITE_APPWRITE_*` acima
+   antes do build. Use o endpoint da região do projeto e os IDs já definidos.
+3. Adicione o hostname exato `<app>.herokuapp.com` como plataforma Web no
+   Appwrite. Para desenvolvimento local, libere também `localhost`.
+4. Conecte o repositório `leonardodev1994/financas-casal`, habilite deploy da
+   branch `main` e publique. O Heroku executa `heroku-postbuild` e inicia o
+   Express pelo `Procfile`.
+5. Depois do deploy, teste cadastro/login, criação do espaço, convite e um
+   lançamento em dois aparelhos. A sincronização em tempo real só envia mudanças
+   autorizadas pelo Appwrite; a leitura inicial usa as permissões por linha.
