@@ -154,6 +154,8 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
   const [commitmentError, setCommitmentError] = useState('')
   const [inviteModal, setInviteModal] = useState(false)
   const [inviteError, setInviteError] = useState('')
+  const [inviteSentEmail, setInviteSentEmail] = useState('')
+  const [inviteMessageCopied, setInviteMessageCopied] = useState(false)
   const [transactionKind, setTransactionKind] = useState<TransactionKind>('expense')
 
   useEffect(() => {
@@ -678,7 +680,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
     setInviteError('')
     try {
       await onInvite(email)
-      setInviteModal(false)
+      setInviteSentEmail(email)
     } catch (error) {
       setInviteError(errorMessage(error))
     } finally {
@@ -1752,37 +1754,78 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
 
       {inviteModal && (
         <Modal
-          title="Convidar para o espaço do casal"
-          onClose={() => setInviteModal(false)}
+          title={inviteSentEmail ? 'Convite enviado' : 'Convidar para o espaço do casal'}
+          onClose={() => {
+            setInviteModal(false)
+            setInviteSentEmail('')
+            setInviteMessageCopied(false)
+          }}
         >
-          <form className="form-stack" onSubmit={submitInvitation}>
-            {inviteError && (
-              <div className="notice notice-error" role="alert">
-                {inviteError}
+          {inviteSentEmail ? (
+            <div className="form-stack">
+              <div className="notice notice-info" role="status">
+                O convite foi enviado para <strong>{inviteSentEmail}</strong>.
               </div>
-            )}
-            <label>
-              E-mail da pessoa que você quer convidar
-              <input
-                autoFocus
-                name="email"
-                type="email"
-                placeholder="nome@exemplo.com"
-                required
-              />
-            </label>
-            <p className="form-note">
-              A pessoa receberá um convite para criar o próprio acesso e ver os
-              dados compartilhados.
-            </p>
-            <button
-              className="button button-primary form-submit"
-              type="submit"
-              disabled={saving}
-            >
-              {saving ? 'Enviando…' : 'Enviar convite'}
-            </button>
-          </form>
+              <ol className="form-note invite-steps">
+                <li>Ela deve abrir esse e-mail e tocar em “Aceitar convite”.</li>
+                <li>Se ainda não tiver acesso, cria a conta usando esse mesmo e-mail.</li>
+                <li>Depois, entra no app para ver os dados compartilhados.</li>
+              </ol>
+              <p className="form-note">
+                Peça para conferir Spam, Lixo eletrônico e Promoções. O link de
+                aceitação é pessoal e chega somente no e-mail convidado.
+              </p>
+              <button
+                className="button button-secondary form-submit"
+                type="button"
+                onClick={async () => {
+                  const message = `Oi! Te convidei para o nosso espaço no Nosso Dinheiro. Primeiro, abra o app: ${window.location.origin}. O Appwrite também enviou um convite para ${inviteSentEmail}; aceite pelo link desse e-mail (confira Spam/Promoções) e use esse mesmo endereço para criar sua conta.`
+                  try {
+                    await navigator.clipboard.writeText(message)
+                    setInviteMessageCopied(true)
+                  } catch {
+                    setInviteError('Não consegui copiar automaticamente. Você pode selecionar e copiar o texto do convite.')
+                  }
+                }}
+              >
+                {inviteMessageCopied ? 'Mensagem copiada' : 'Copiar mensagem para WhatsApp'}
+              </button>
+              {inviteError && (
+                <div className="notice notice-error" role="alert">
+                  {inviteError}
+                </div>
+              )}
+            </div>
+          ) : (
+            <form className="form-stack" onSubmit={submitInvitation}>
+              {inviteError && (
+                <div className="notice notice-error" role="alert">
+                  {inviteError}
+                </div>
+              )}
+              <label>
+                E-mail da pessoa que você quer convidar
+                <input
+                  autoFocus
+                  name="email"
+                  type="email"
+                  placeholder="nome@exemplo.com"
+                  required
+                />
+              </label>
+              <p className="form-note">
+                O Appwrite envia o link de aceitação para esse endereço. Ela
+                deve usar o mesmo e-mail para entrar no app.
+              </p>
+              <button
+                className="button button-primary form-submit"
+                type="submit"
+                disabled={saving}
+              >
+                {saving ? 'Enviando…' : 'Enviar convite'}
+              </button>
+            </form>
+          )}
         </Modal>
       )}
     </div>
