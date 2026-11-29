@@ -1359,6 +1359,14 @@
   line-height: 1.5;
 }
 
+.invite-steps {
+  padding-left: 20px;
+}
+
+.invite-steps li + li {
+  margin-top: 6px;
+}
+
 .optional-label {
   color: var(--muted);
   font-size: 10px;
