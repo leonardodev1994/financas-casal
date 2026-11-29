@@ -201,11 +201,18 @@
 .tab-bar {
   display: flex;
   gap: 26px;
+  overflow-x: auto;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--line);
+}
+
+.tab-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
   position: relative;
+  flex: 0 0 auto;
   min-height: 43px;
   padding: 0 2px 13px;
   border: 0;
@@ -215,6 +222,345 @@
   font: inherit;
   font-size: 13px;
   font-weight: 650;
+}
+
+.planning-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.planning-section {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+
+.planning-section > .section-heading {
+  margin-bottom: 13px;
+}
+
+.planning-section h3 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: -0.2px;
+}
+
+.planning-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.planning-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.planning-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #ecece6;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.planning-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.planning-card-heading > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.planning-card-heading strong,
+.planning-card > strong {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.planning-card-heading span,
+.planning-card small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.planning-card small {
+  display: block;
+  margin-top: 7px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  margin-top: 12px;
+  border-radius: 99px;
+  background: #ecefe9;
+}
+
+.progress-fill {
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  background: var(--green);
+  transition: width 180ms ease;
+}
+
+.progress-fill.over-budget {
+  background: #c75d4b;
+}
+
+.planning-amount {
+  display: block;
+  margin-top: 14px;
+  color: var(--ink);
+  font-size: 20px;
+}
+
+.debt-projection {
+  margin: 12px 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.strategy-toggle {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0 0 13px;
+  padding: 4px;
+  border-radius: 9px;
+  background: #f1f3ef;
+}
+
+.strategy-toggle button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.strategy-toggle button.selected {
+  background: white;
+  color: var(--green);
+  box-shadow: 0 1px 4px #1e302315;
+}
+
+.month-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.month-controls strong {
+  min-width: 92px;
+  color: var(--ink-soft);
+  text-align: center;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+.month-step {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-size: 20px;
+}
+
+.reminder-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 15px;
+  padding: 14px;
+  border: 1px solid #e5eee4;
+  border-radius: 11px;
+  background: #f5f8f3;
+}
+
+.reminder-panel > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.reminder-panel strong {
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.reminder-panel span {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.calendar-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.calendar-day {
+  width: 45px;
+  height: 49px;
+  flex: 0 0 45px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: #eff4ed;
+  color: var(--green);
+}
+
+.calendar-day strong {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.calendar-day span {
+  margin-top: 3px;
+  font-size: 9px;
+  text-transform: uppercase;
+}
+
+.calendar-card .planning-card-heading {
+  flex: 1;
+  align-items: center;
+}
+
+.report-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.report-summary .planning-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report-summary span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.report-summary strong {
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+
+.report-income {
+  color: #4a8154 !important;
+}
+
+.report-negative {
+  color: #b94d3c !important;
+}
+
+.report-category > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.monthly-chart {
+  height: 180px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: 13px;
+  padding: 12px 4px 0;
+}
+
+.monthly-chart-column {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.monthly-chart-bars {
+  width: 100%;
+  height: 145px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chart-bar {
+  width: min(22px, 35%);
+  min-height: 0;
+  border-radius: 5px 5px 0 0;
+}
+
+.chart-income,
+.legend-income {
+  background: #5d9866;
+}
+
+.chart-expense,
+.legend-expense {
+  background: #e5a27b;
+}
+
+.monthly-chart-column small {
+  color: var(--muted);
+  font-size: 9px;
+  text-transform: capitalize;
+}
+
+.chart-legend {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-legend i {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  border-radius: 50%;
 }
 
 .tab.active {
@@ -1184,6 +1530,43 @@
   .record-action-button {
     width: 26px;
     height: 26px;
+  }
+
+  .planning-section {
+    padding: 15px;
+  }
+
+  .report-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .report-summary .planning-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .reminder-panel {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .month-controls {
+    gap: 6px;
+  }
+
+  .month-controls strong {
+    min-width: 72px;
+    font-size: 10px;
+  }
+
+  .monthly-chart {
+    gap: 6px;
+  }
+
+  .strategy-toggle button {
+    padding: 0 7px;
+    font-size: 9px;
   }
 
   .app-footer {
