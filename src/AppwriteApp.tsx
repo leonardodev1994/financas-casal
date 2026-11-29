@@ -190,6 +190,12 @@ function SessionGate() {
         userName={user.name || user.email}
         onLogout={logout}
         onInvite={inviteMember}
+        onChangePassword={async (password, oldPassword) => {
+          await account.updatePassword({
+            password,
+            ...(oldPassword ? { oldPassword } : {}),
+          })
+        }}
       />
     </>
   )
