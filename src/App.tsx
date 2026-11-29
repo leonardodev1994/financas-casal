@@ -195,8 +195,14 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
     const name = String(form.get('name') ?? '').trim()
     const dueDate = String(form.get('dueDate') ?? '')
     const endDate = String(form.get('endDate') ?? '')
-    if (!name || amountCents <= 0 || !dueDate) return
-    if (endDate && endDate < dueDate) return
+    if (!name || amountCents <= 0 || !dueDate) {
+      setDataError('Preencha o nome, o valor mensal e o próximo vencimento.')
+      return
+    }
+    if (endDate && endDate < dueDate) {
+      setDataError('A data de término precisa ser igual ou posterior ao próximo vencimento.')
+      return
+    }
 
     setSaving(true)
     setDataError('')
@@ -211,7 +217,8 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
       await refreshData()
       setCommitmentModal(false)
     } catch (error) {
-      setDataError(errorMessage(error))
+      const message = errorMessage(error)
+      setDataError(`Não foi possível salvar o compromisso: ${message}`)
     } finally {
       setSaving(false)
     }
