@@ -1803,7 +1803,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
           {inviteSentEmail ? (
             <div className="form-stack">
               <div className="notice notice-info" role="status">
-                O convite foi enviado para <strong>{inviteSentEmail}</strong>.
+                Um link de convite novo foi enviado para <strong>{inviteSentEmail}</strong>. Usem esse link; qualquer convite pendente anterior foi cancelado.
               </div>
               <ol className="form-note invite-steps">
                 <li>Ela deve abrir esse e-mail e tocar em “Aceitar convite”.</li>
@@ -1853,15 +1853,16 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
                 />
               </label>
               <p className="form-note">
-                O Appwrite envia o link de aceitação para esse endereço. Ela
-                deve usar o mesmo e-mail para entrar no app.
+                O link chega nesse e-mail. Se já havia um convite pendente para
+                o endereço, esta ação cancela o link antigo e envia um novo.
+                Ela deve abrir o mais recente e usar esse mesmo e-mail no app.
               </p>
               <button
                 className="button button-primary form-submit"
                 type="submit"
                 disabled={saving}
               >
-                {saving ? 'Enviando…' : 'Enviar convite'}
+                {saving ? 'Enviando…' : 'Enviar ou renovar convite'}
               </button>
             </form>
           )}

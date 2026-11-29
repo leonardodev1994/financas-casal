@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ID, type Models } from 'appwrite'
+import { ID, Query, type Models } from 'appwrite'
 import {
   AppwriteException,
   account,
@@ -63,6 +63,15 @@ function SessionGate() {
         setUser(currentUser)
         await loadHouseholds()
       } catch (caught) {
+        if (
+          caught instanceof AppwriteException &&
+          ['team_invalid_secret', 'team_invite_not_found', 'membership_not_found'].includes(caught.type) &&
+          active
+        ) {
+          window.history.replaceState({}, '', window.location.pathname)
+          setError('Este link de convite venceu ou já foi usado. Peça a quem administra o espaço para reenviar o convite para o mesmo e-mail e use o link mais recente.')
+          return
+        }
         if (
           caught instanceof AppwriteException &&
           caught.code === 401 &&
@@ -131,12 +140,46 @@ function SessionGate() {
   async function inviteMember(email: string) {
     const household = households[0]
     if (!household) throw new Error('Crie o espaço do casal antes de convidar.')
-    await teams.createMembership({
+
+    const { memberships } = await teams.listMemberships({
       teamId: household.$id,
-      roles: ['member'],
-      email,
-      url: `${window.location.origin}${window.location.pathname}`,
+      queries: [Query.limit(100)],
     })
+    const existingMembership = memberships.find(
+      (membership) =>
+        membership.userEmail?.toLowerCase() === email.toLowerCase(),
+    )
+
+    if (existingMembership?.confirm) {
+      throw new Error('Essa pessoa já faz parte do espaço do casal. Ela pode entrar com o e-mail e a senha da conta.')
+    }
+
+    // Appwrite does not resend a pending team invitation. Remove only the
+    // matching unaccepted membership so the next createMembership generates
+    // a fresh, valid secret link for the same email.
+    if (existingMembership) {
+      await teams.deleteMembership({
+        teamId: household.$id,
+        membershipId: existingMembership.$id,
+      })
+    }
+
+    try {
+      await teams.createMembership({
+        teamId: household.$id,
+        roles: ['member'],
+        email,
+        url: `${window.location.origin}${window.location.pathname}`,
+      })
+    } catch (caught) {
+      if (
+        caught instanceof AppwriteException &&
+        caught.type === 'team_invite_already_exists'
+      ) {
+        throw new Error('Já há um convite ou acesso ativo para esse e-mail. Confira se ele corresponde ao endereço digitado e tente reenviar o convite por essa tela.')
+      }
+      throw caught
+    }
   }
 
   async function logout() {
