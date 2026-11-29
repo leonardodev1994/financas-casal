@@ -203,6 +203,21 @@ function SessionGate() {
         busy={busy}
         error={error}
         onSubmit={authenticate}
+        onRequestRecovery={async (email) => {
+          const token = await account.createRecoveryOTP({ email })
+          return token.userId
+        }}
+        onConfirmRecovery={async (email, userId, code, password) => {
+          await account.updateRecoveryOTP({
+            userId,
+            secret: code,
+            password,
+          })
+          await account.createEmailPasswordSession({ email, password })
+          const currentUser = await account.get()
+          setUser(currentUser)
+          await loadHouseholds()
+        }}
       />
     )
   }
@@ -278,6 +293,8 @@ function AuthenticationPage({
   busy,
   error,
   onSubmit,
+  onRequestRecovery,
+  onConfirmRecovery,
 }: {
   busy: boolean
   error: string
@@ -287,8 +304,61 @@ function AuthenticationPage({
     email: string,
     password: string,
   ) => Promise<void>
+  onRequestRecovery: (email: string) => Promise<string>
+  onConfirmRecovery: (
+    email: string,
+    userId: string,
+    code: string,
+    password: string,
+  ) => Promise<void>
 }) {
   const [mode, setMode] = useState<AuthMode>('login')
+  const [recovering, setRecovering] = useState(false)
+  const [recoveryUserId, setRecoveryUserId] = useState('')
+  const [recoveryEmail, setRecoveryEmail] = useState('')
+  const [recoveryError, setRecoveryError] = useState('')
+  const [recoverySent, setRecoverySent] = useState(false)
+  const [recoveryBusy, setRecoveryBusy] = useState(false)
+
+  async function requestRecovery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const email = String(form.get('recoveryEmail') ?? '').trim()
+    if (!email) return
+    setRecoveryBusy(true)
+    setRecoveryError('')
+    try {
+      const userId = await onRequestRecovery(email)
+      setRecoveryEmail(email)
+      setRecoveryUserId(userId)
+      setRecoverySent(true)
+    } catch (caught) {
+      setRecoveryError(messageFor(caught))
+    } finally {
+      setRecoveryBusy(false)
+    }
+  }
+
+  async function confirmRecovery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const code = String(form.get('recoveryCode') ?? '').trim()
+    const password = String(form.get('newPassword') ?? '')
+    const confirmation = String(form.get('confirmPassword') ?? '')
+    if (password !== confirmation) {
+      setRecoveryError('As senhas não conferem.')
+      return
+    }
+    setRecoveryBusy(true)
+    setRecoveryError('')
+    try {
+      await onConfirmRecovery(recoveryEmail, recoveryUserId, code, password)
+    } catch {
+      setRecoveryError('Código inválido ou vencido. Confira o e-mail e tente pedir outro código.')
+    } finally {
+      setRecoveryBusy(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -308,66 +378,96 @@ function AuthenticationPage({
           n
         </span>
         <p className="eyebrow">FINANÇAS DO CASAL</p>
-        <h1>{mode === 'login' ? 'Boas-vindas de volta' : 'Criar seu acesso'}</h1>
-        <p className="auth-description">
-          Acessem com contas individuais para compartilhar o mesmo espaço
-          financeiro.
-        </p>
-        {error && (
-          <div className="notice notice-error" role="alert">
-            {error}
-          </div>
+        {recovering ? (
+          <>
+            <h1>{recoverySent ? 'Crie sua senha' : 'Recuperar acesso'}</h1>
+            <p className="auth-description">
+              {recoverySent
+                ? `Digite o código enviado para ${recoveryEmail} e escolha uma senha. O código vale por 15 minutos.`
+                : 'Informe o mesmo e-mail em que recebeu o convite. Vamos enviar um código para você definir sua senha.'}
+            </p>
+            {recoveryError && (
+              <div className="notice notice-error" role="alert">
+                {recoveryError}
+              </div>
+            )}
+            {recoverySent ? (
+              <form className="form-stack" onSubmit={confirmRecovery}>
+                <label>
+                  Código recebido por e-mail
+                  <input name="recoveryCode" inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={6} pattern="[0-9]{6}" required />
+                </label>
+                <label>
+                  Nova senha
+                  <input name="newPassword" type="password" autoComplete="new-password" minLength={8} required />
+                </label>
+                <label>
+                  Confirme a nova senha
+                  <input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} required />
+                </label>
+                <button className="button button-primary form-submit" type="submit" disabled={busy || recoveryBusy}>
+                  {busy || recoveryBusy ? 'Salvando…' : 'Salvar senha e entrar'}
+                </button>
+                <button className="auth-mode-button" type="button" onClick={() => { setRecoverySent(false); setRecoveryError('') }}>
+                  Pedir outro código
+                </button>
+              </form>
+            ) : (
+              <form className="form-stack" onSubmit={requestRecovery}>
+                <label>
+                  E-mail
+                  <input name="recoveryEmail" type="email" autoComplete="email" defaultValue={recoveryEmail} required />
+                </label>
+                <button className="button button-primary form-submit" type="submit" disabled={busy || recoveryBusy}>
+                  {busy || recoveryBusy ? 'Enviando…' : 'Enviar código'}
+                </button>
+              </form>
+            )}
+            <button className="auth-mode-button" type="button" onClick={() => { setRecovering(false); setRecoverySent(false); setRecoveryError('') }}>
+              Voltar para entrar
+            </button>
+          </>
+        ) : (
+          <>
+            <h1>{mode === 'login' ? 'Boas-vindas de volta' : 'Criar seu acesso'}</h1>
+            <p className="auth-description">
+              Acessem com contas individuais para compartilhar o mesmo espaço
+              financeiro.
+            </p>
+            {error && (
+              <div className="notice notice-error" role="alert">
+                {error}
+              </div>
+            )}
+            <form className="form-stack" onSubmit={handleSubmit}>
+              {mode === 'register' && (
+                <label>
+                  Seu nome
+                  <input name="name" autoComplete="name" required maxLength={70} />
+                </label>
+              )}
+              <label>
+                E-mail
+                <input name="email" type="email" autoComplete="email" required />
+              </label>
+              <label>
+                Senha
+                <input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required />
+              </label>
+              <button className="button button-primary form-submit" type="submit" disabled={busy}>
+                {busy ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}
+              </button>
+            </form>
+            {mode === 'login' && (
+              <button className="auth-mode-button" type="button" onClick={() => { setRecovering(true); setRecoveryError('') }}>
+                Esqueci minha senha / não consegui definir senha no convite
+              </button>
+            )}
+            <button className="auth-mode-button" onClick={() => setMode((current) => (current === 'login' ? 'register' : 'login'))}>
+              {mode === 'login' ? 'Ainda não tem acesso? Criar conta' : 'Já tem conta? Entrar'}
+            </button>
+          </>
         )}
-        <form className="form-stack" onSubmit={handleSubmit}>
-          {mode === 'register' && (
-            <label>
-              Seu nome
-              <input name="name" autoComplete="name" required maxLength={70} />
-            </label>
-          )}
-          <label>
-            E-mail
-            <input
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-            />
-          </label>
-          <label>
-            Senha
-            <input
-              name="password"
-              type="password"
-              autoComplete={
-                mode === 'login' ? 'current-password' : 'new-password'
-              }
-              minLength={8}
-              required
-            />
-          </label>
-          <button
-            className="button button-primary form-submit"
-            type="submit"
-            disabled={busy}
-          >
-            {busy
-              ? 'Aguarde…'
-              : mode === 'login'
-                ? 'Entrar'
-                : 'Criar conta'}
-          </button>
-        </form>
-        <button
-          className="auth-mode-button"
-          onClick={() =>
-            setMode((current) => (current === 'login' ? 'register' : 'login'))
-          }
-        >
-          {mode === 'login'
-            ? 'Ainda não tem acesso? Criar conta'
-            : 'Já tem conta? Entrar'}
-        </button>
       </section>
     </main>
   )
