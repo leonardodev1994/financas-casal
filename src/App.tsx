@@ -74,6 +74,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
   const [activeTab, setActiveTab] = useState<Tab>('overview')
   const [transactionModal, setTransactionModal] = useState(false)
   const [commitmentModal, setCommitmentModal] = useState(false)
+  const [commitmentError, setCommitmentError] = useState('')
   const [inviteModal, setInviteModal] = useState(false)
   const [inviteError, setInviteError] = useState('')
   const [transactionKind, setTransactionKind] = useState<TransactionKind>('expense')
@@ -196,15 +197,16 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
     const dueDate = String(form.get('dueDate') ?? '')
     const endDate = String(form.get('endDate') ?? '')
     if (!name || amountCents <= 0 || !dueDate) {
-      setDataError('Preencha o nome, o valor mensal e o próximo vencimento.')
+      setCommitmentError('Preencha o nome, o valor mensal e o próximo vencimento.')
       return
     }
     if (endDate && endDate < dueDate) {
-      setDataError('A data de término precisa ser igual ou posterior ao próximo vencimento.')
+      setCommitmentError('A data de término precisa ser igual ou posterior ao próximo vencimento.')
       return
     }
 
     setSaving(true)
+    setCommitmentError('')
     setDataError('')
     try {
       await addCommitment(teamId, {
@@ -218,7 +220,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
       setCommitmentModal(false)
     } catch (error) {
       const message = errorMessage(error)
-      setDataError(`Não foi possível salvar o compromisso: ${message}`)
+      setCommitmentError(`Não foi possível salvar o compromisso: ${message}`)
     } finally {
       setSaving(false)
     }
@@ -731,9 +733,17 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
       {commitmentModal && (
         <Modal
           title="Novo compromisso fixo"
-          onClose={() => setCommitmentModal(false)}
+          onClose={() => {
+            setCommitmentError('')
+            setCommitmentModal(false)
+          }}
         >
           <form className="form-stack" onSubmit={saveCommitment}>
+            {commitmentError && (
+              <div className="notice notice-error" role="alert">
+                {commitmentError}
+              </div>
+            )}
             <label>
               Nome da conta ou dívida
               <input
