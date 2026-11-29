@@ -4,7 +4,11 @@ import {
   addTransaction,
   appwriteChannels,
   client,
+  deleteCommitment,
+  deleteTransaction,
   loadHouseholdData,
+  updateCommitment,
+  updateTransaction,
 } from './appwrite'
 import { emptyData, type AppData, type Commitment, type Transaction, type TransactionKind } from './types'
 import './App.css'
@@ -81,6 +85,8 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
   const [activeTab, setActiveTab] = useState<Tab>('overview')
   const [transactionModal, setTransactionModal] = useState(false)
   const [commitmentModal, setCommitmentModal] = useState(false)
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
+  const [editingCommitment, setEditingCommitment] = useState<Commitment | null>(null)
   const [commitmentError, setCommitmentError] = useState('')
   const [inviteModal, setInviteModal] = useState(false)
   const [inviteError, setInviteError] = useState('')
@@ -193,18 +199,38 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
     if (amountCents <= 0 || !description) return
 
     const kind = String(form.get('kind')) as TransactionKind
+    const transaction: Transaction = {
+      id: editingTransaction?.id ?? '',
+      kind,
+      description,
+      category: String(form.get('category')),
+      amountCents,
+      date: String(form.get('date')),
+      commitmentId: editingTransaction?.commitmentId,
+    }
     setSaving(true)
     setDataError('')
     try {
-      await addTransaction(teamId, {
-        kind,
-        description,
-        category: String(form.get('category')),
-        amountCents,
-        date: String(form.get('date')),
-      })
+      if (editingTransaction) {
+        await updateTransaction(teamId, transaction)
+        setData((current) => ({
+          ...(current ?? emptyData),
+          transactions: (current?.transactions ?? []).map((item) =>
+            item.id === transaction.id ? transaction : item,
+          ),
+        }))
+      } else {
+        await addTransaction(teamId, {
+          kind,
+          description,
+          category: transaction.category,
+          amountCents,
+          date: transaction.date,
+        })
+      }
       await refreshData()
       setTransactionModal(false)
+      setEditingTransaction(null)
     } catch (error) {
       setDataError(errorMessage(error))
     } finally {
@@ -232,20 +258,24 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
     setCommitmentError('')
     setDataError('')
     try {
-      const savedRow = await addCommitment(teamId, {
+      const commitmentData = {
         name,
         amountCents,
         dueDay: Number(dueDate.slice(8, 10)),
         startMonth: dueDate.slice(0, 7),
         endDate,
-      })
-      const savedCommitment: Commitment = {
-        id: savedRow.$id,
-        name,
-        amountCents,
-        dueDay: Number(dueDate.slice(8, 10)),
-        startMonth: dueDate.slice(0, 7),
-        endDate,
+      }
+      const savedCommitment: Commitment = editingCommitment
+        ? { id: editingCommitment.id, ...commitmentData }
+        : {
+            id: '',
+            ...commitmentData,
+          }
+      if (editingCommitment) {
+        await updateCommitment(teamId, savedCommitment)
+      } else {
+        const savedRow = await addCommitment(teamId, commitmentData)
+        savedCommitment.id = savedRow.$id
       }
       setData((current) => ({
         ...(current ?? emptyData),
@@ -256,9 +286,58 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
       }))
       await refreshData()
       setCommitmentModal(false)
+      setEditingCommitment(null)
     } catch (error) {
       const message = errorMessage(error)
       setCommitmentError(`Não foi possível salvar o compromisso: ${message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function removeCommitment(commitment: Commitment) {
+    const confirmed = window.confirm(
+      `Excluir “${commitment.name}”? Os gastos já registrados continuarão no histórico.`,
+    )
+    if (!confirmed) return
+    setSaving(true)
+    setDataError('')
+    try {
+      await deleteCommitment(teamId, commitment.id)
+      setData((current) => ({
+        ...(current ?? emptyData),
+        commitments: (current?.commitments ?? []).filter(
+          (item) => item.id !== commitment.id,
+        ),
+      }))
+      await refreshData()
+    } catch (error) {
+      setDataError(`Não foi possível excluir o compromisso: ${errorMessage(error)}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function removeTransaction(transaction: Transaction) {
+    const confirmed = window.confirm(
+      transaction.commitmentId
+        ? `Excluir o lançamento “${transaction.description}”? O compromisso voltará a aparecer como pendente.`
+        : `Excluir o lançamento “${transaction.description}”? Esta ação não pode ser desfeita.`,
+    )
+    if (!confirmed) return
+    setSaving(true)
+    setDataError('')
+    try {
+      await deleteTransaction(teamId, transaction.id)
+      setData((current) => ({
+        ...(current ?? emptyData),
+        transactions: (current?.transactions ?? []).filter(
+          (item) => item.id !== transaction.id,
+        ),
+      }))
+      await refreshData()
+    } catch (error) {
+      setDataError(`Não foi possível excluir o lançamento: ${errorMessage(error)}`)
     } finally {
       setSaving(false)
     }
@@ -304,8 +383,21 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
   }
 
   function showTransactionForm(kind: TransactionKind = 'expense') {
+    setEditingTransaction(null)
     setTransactionKind(kind)
     setTransactionModal(true)
+  }
+
+  function showTransactionEditor(transaction: Transaction) {
+    setEditingTransaction(transaction)
+    setTransactionKind(transaction.kind)
+    setTransactionModal(true)
+  }
+
+  function showCommitmentEditor(commitment: Commitment) {
+    setEditingCommitment(commitment)
+    setCommitmentError('')
+    setCommitmentModal(true)
   }
 
   const sortedTransactions = [...monthTransactions].sort((a, b) =>
@@ -553,7 +645,12 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
                   </button>
                 </div>
               ) : (
-                <TransactionList items={recentTransactions} />
+                <TransactionList
+                  items={recentTransactions}
+                  onEdit={showTransactionEditor}
+                  onRemove={(item) => void removeTransaction(item)}
+                  disabled={saving}
+                />
               )}
             </section>
 
@@ -610,7 +707,12 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
             {sortedTransactions.length === 0 ? (
               <EmptyMessage text="Os lançamentos deste mês vão aparecer aqui." />
             ) : (
-              <TransactionList items={sortedTransactions} />
+              <TransactionList
+                items={sortedTransactions}
+                onEdit={showTransactionEditor}
+                onRemove={(item) => void removeTransaction(item)}
+                disabled={saving}
+              />
             )}
           </section>
         )}
@@ -680,6 +782,12 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
                               Marcar como pago
                             </button>
                           )}
+                          <RecordActions
+                            label={item.name}
+                            disabled={saving}
+                            onEdit={() => showCommitmentEditor(item)}
+                            onRemove={() => void removeCommitment(item)}
+                          />
                         </div>
                       </article>
                     )
@@ -705,8 +813,19 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
 
       {transactionModal && (
         <Modal
-          title={transactionKind === 'expense' ? 'Novo gasto' : 'Nova entrada'}
-          onClose={() => setTransactionModal(false)}
+          title={
+            editingTransaction
+              ? transactionKind === 'expense'
+                ? 'Editar gasto'
+                : 'Editar entrada'
+              : transactionKind === 'expense'
+                ? 'Novo gasto'
+                : 'Nova entrada'
+          }
+          onClose={() => {
+            setTransactionModal(false)
+            setEditingTransaction(null)
+          }}
         >
           <form className="form-stack" onSubmit={saveTransaction}>
             <div className="segmented-control">
@@ -731,6 +850,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
               <input
                 autoFocus
                 name="description"
+                defaultValue={editingTransaction?.description ?? ''}
                 placeholder={
                   transactionKind === 'expense'
                     ? 'Ex.: pão, mercado, conta de luz'
@@ -750,6 +870,11 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
                   step="0.01"
                   inputMode="decimal"
                   placeholder="0,00"
+                  defaultValue={
+                    editingTransaction
+                      ? (editingTransaction.amountCents / 100).toFixed(2)
+                      : ''
+                  }
                   required
                 />
               </label>
@@ -758,7 +883,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
                 <input
                   name="date"
                   type="date"
-                  defaultValue={localDateString(today)}
+                  defaultValue={editingTransaction?.date ?? localDateString(today)}
                   required
                 />
               </label>
@@ -768,9 +893,10 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
               <select
                 name="category"
                 defaultValue={
-                  transactionKind === 'expense' ? 'Alimentação' : 'Salário'
+                  editingTransaction?.category ??
+                  (transactionKind === 'expense' ? 'Alimentação' : 'Salário')
                 }
-                key={transactionKind}
+                key={`${transactionKind}-${editingTransaction?.id ?? 'new'}`}
               >
                 {(transactionKind === 'expense'
                   ? expenseCategories
@@ -790,7 +916,11 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
               type="submit"
               disabled={saving}
             >
-              {saving ? 'Salvando…' : 'Salvar lançamento'}
+              {saving
+                ? 'Salvando…'
+                : editingTransaction
+                  ? 'Salvar alterações'
+                  : 'Salvar lançamento'}
             </button>
           </form>
         </Modal>
@@ -798,10 +928,11 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
 
       {commitmentModal && (
         <Modal
-          title="Novo compromisso fixo"
+          title={editingCommitment ? 'Editar compromisso fixo' : 'Novo compromisso fixo'}
           onClose={() => {
             setCommitmentError('')
             setCommitmentModal(false)
+            setEditingCommitment(null)
           }}
         >
           <form className="form-stack" onSubmit={saveCommitment}>
@@ -815,6 +946,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
               <input
                 autoFocus
                 name="name"
+                defaultValue={editingCommitment?.name ?? ''}
                 placeholder="Ex.: parcela do carro"
                 required
                 maxLength={70}
@@ -830,6 +962,11 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
                   step="0.01"
                   inputMode="decimal"
                   placeholder="0,00"
+                  defaultValue={
+                    editingCommitment
+                      ? (editingCommitment.amountCents / 100).toFixed(2)
+                      : ''
+                  }
                   required
                 />
               </label>
@@ -838,14 +975,22 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
                 <input
                   name="dueDate"
                   type="date"
-                  defaultValue={localDateString(today)}
+                  defaultValue={
+                    editingCommitment
+                      ? `${editingCommitment.startMonth}-${String(editingCommitment.dueDay).padStart(2, '0')}`
+                      : localDateString(today)
+                  }
                   required
                 />
               </label>
             </div>
             <label>
               Termina em <span className="optional-label">(opcional)</span>
-              <input name="endDate" type="date" />
+              <input
+                name="endDate"
+                type="date"
+                defaultValue={editingCommitment?.endDate ?? ''}
+              />
             </label>
             <p className="form-note">
               O valor será considerado nos compromissos mensais até a data de
@@ -856,7 +1001,11 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
               type="submit"
               disabled={saving}
             >
-              {saving ? 'Salvando…' : 'Salvar compromisso'}
+              {saving
+                ? 'Salvando…'
+                : editingCommitment
+                  ? 'Salvar alterações'
+                  : 'Salvar compromisso'}
             </button>
           </form>
         </Modal>
@@ -901,7 +1050,17 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
   )
 }
 
-function TransactionList({ items }: { items: Transaction[] }) {
+function TransactionList({
+  items,
+  onEdit,
+  onRemove,
+  disabled,
+}: {
+  items: Transaction[]
+  onEdit: (transaction: Transaction) => void
+  onRemove: (transaction: Transaction) => void
+  disabled: boolean
+}) {
   return (
     <div className="transaction-list">
       {items.map((item) => (
@@ -923,8 +1082,55 @@ function TransactionList({ items }: { items: Transaction[] }) {
             {item.kind === 'income' ? '+' : '−'}
             {formatCurrency(item.amountCents)}
           </strong>
+          <RecordActions
+            label={item.description}
+            disabled={disabled}
+            onEdit={() => onEdit(item)}
+            onRemove={() => onRemove(item)}
+          />
         </article>
       ))}
+    </div>
+  )
+}
+
+function RecordActions({
+  label,
+  disabled,
+  onEdit,
+  onRemove,
+}: {
+  label: string
+  disabled: boolean
+  onEdit: () => void
+  onRemove: () => void
+}) {
+  return (
+    <div className="record-actions">
+      <button
+        className="record-action-button"
+        type="button"
+        aria-label={`Editar ${label}`}
+        title={`Editar ${label}`}
+        disabled={disabled}
+        onClick={onEdit}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m15 5 4 4M4 20l4-.8L19 8a2.8 2.8 0 0 0-4-4L4 15z" />
+        </svg>
+      </button>
+      <button
+        className="record-action-button record-action-delete"
+        type="button"
+        aria-label={`Excluir ${label}`}
+        title={`Excluir ${label}`}
+        disabled={disabled}
+        onClick={onRemove}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
+        </svg>
+      </button>
     </div>
   )
 }

@@ -62,12 +62,33 @@ function requireDatabaseConfig() {
   }
 }
 
-function householdPermissions(teamId: string) {
+function householdPermissions(teamId: string, allowDelete = true) {
   const team = Role.team(teamId)
-  return [
+  const permissions = [
     Permission.read(team),
     Permission.update(team),
   ]
+  if (allowDelete) permissions.push(Permission.delete(team))
+  return permissions
+}
+
+async function deleteHouseholdRow(tableId: string, rowId: string, teamId: string) {
+  requireDatabaseConfig()
+  const params = {
+    databaseId: config.databaseId!,
+    tableId,
+    rowId,
+  }
+
+  // Older rows were created with read/update permissions only. Upgrade that
+  // row's permission for this household before deleting it; never grant
+  // table-wide or public delete access.
+  await tablesDB.updateRow({
+    ...params,
+    data: {},
+    permissions: householdPermissions(teamId),
+  })
+  return tablesDB.deleteRow(params)
 }
 
 async function listAllRows<Row extends Models.Row>(
@@ -200,6 +221,48 @@ export async function addCommitment(
     data: { ...commitmentData, ...(endDate ? { endDate } : {}), householdId: teamId },
     permissions: householdPermissions(teamId),
   })
+}
+
+export async function updateTransaction(
+  teamId: string,
+  transaction: Transaction,
+) {
+  requireDatabaseConfig()
+  const { id, ...data } = transaction
+  return tablesDB.updateRow({
+    databaseId: config.databaseId!,
+    tableId: config.transactionsTableId!,
+    rowId: id,
+    data,
+    permissions: householdPermissions(teamId),
+  })
+}
+
+export async function deleteTransaction(teamId: string, transactionId: string) {
+  return deleteHouseholdRow(config.transactionsTableId!, transactionId, teamId)
+}
+
+export async function updateCommitment(
+  teamId: string,
+  commitment: Commitment,
+) {
+  requireDatabaseConfig()
+  const { id, ...data } = commitment
+  const { endDate, ...commitmentData } = data
+  return tablesDB.updateRow({
+    databaseId: config.databaseId!,
+    tableId: config.commitmentsTableId!,
+    rowId: id,
+    data: {
+      ...commitmentData,
+      ...(endDate ? { endDate } : { endDate: null }),
+    },
+    permissions: householdPermissions(teamId),
+  })
+}
+
+export async function deleteCommitment(teamId: string, commitmentId: string) {
+  return deleteHouseholdRow(config.commitmentsTableId!, commitmentId, teamId)
 }
 
 export function appwriteChannels() {
