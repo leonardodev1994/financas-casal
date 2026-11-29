@@ -55,6 +55,13 @@ function formatDate(date: string) {
   }).format(new Date(`${date}T12:00:00`))
 }
 
+function formatMonth(month: string) {
+  return new Intl.DateTimeFormat('pt-BR', {
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(`${month}-01T12:00:00`))
+}
+
 function parseAmount(value: string) {
   const amount = Number(value.replace(',', '.'))
   return Number.isFinite(amount) ? Math.round(amount * 100) : 0
@@ -144,6 +151,22 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
       ),
     [currentMonth, visibleData.commitments],
   )
+  const upcomingCommitments = useMemo(
+    () =>
+      visibleData.commitments.filter(
+        (item) =>
+          item.startMonth > currentMonth &&
+          (!item.endDate || item.endDate.slice(0, 7) >= item.startMonth),
+      ),
+    [currentMonth, visibleData.commitments],
+  )
+  const listedCommitments = useMemo(
+    () =>
+      visibleData.commitments.filter(
+        (item) => !item.endDate || item.endDate.slice(0, 7) >= currentMonth,
+      ),
+    [currentMonth, visibleData.commitments],
+  )
 
   const paidCommitmentIds = new Set(
     monthTransactions
@@ -209,13 +232,28 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
     setCommitmentError('')
     setDataError('')
     try {
-      await addCommitment(teamId, {
+      const savedRow = await addCommitment(teamId, {
         name,
         amountCents,
         dueDay: Number(dueDate.slice(8, 10)),
         startMonth: dueDate.slice(0, 7),
         endDate,
       })
+      const savedCommitment: Commitment = {
+        id: savedRow.$id,
+        name,
+        amountCents,
+        dueDay: Number(dueDate.slice(8, 10)),
+        startMonth: dueDate.slice(0, 7),
+        endDate,
+      }
+      setData((current) => ({
+        ...(current ?? emptyData),
+        commitments: [
+          ...(current?.commitments.filter((item) => item.id !== savedCommitment.id) ?? []),
+          savedCommitment,
+        ],
+      }))
       await refreshData()
       setCommitmentModal(false)
     } catch (error) {
@@ -443,7 +481,9 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
                     <p>Disponível estimado</p>
                     <span>
                       {unpaidCommitments.length === 0
-                        ? 'Nenhum compromisso pendente neste mês'
+                        ? upcomingCommitments.length > 0
+                          ? `${upcomingCommitments.length} compromisso${upcomingCommitments.length === 1 ? '' : 's'} ${upcomingCommitments.length === 1 ? 'começa' : 'começam'} em ${formatMonth(upcomingCommitments[0].startMonth)}`
+                          : 'Nenhum compromisso pendente neste mês'
                         : `${formatCurrency(committedAmount)} em compromissos pendentes`}
                     </span>
                   </div>
@@ -458,6 +498,20 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
                       <span className="commitment-name">{item.name}</span>
                       <span className="commitment-date">
                         dia {item.dueDay}
+                      </span>
+                      <strong>{formatCurrency(item.amountCents)}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {upcomingCommitments.length > 0 && (
+                <div className="commitment-preview">
+                  {upcomingCommitments.slice(0, 3).map((item) => (
+                    <div className="commitment-row" key={item.id}>
+                      <span className="commitment-dot" aria-hidden="true" />
+                      <span className="commitment-name">{item.name}</span>
+                      <span className="commitment-date">
+                        a partir de {formatMonth(item.startMonth)}
                       </span>
                       <strong>{formatCurrency(item.amountCents)}</strong>
                     </div>
@@ -578,14 +632,19 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
             <p className="commitment-note">
               Marcar uma conta como paga também registra o gasto no histórico.
             </p>
-            {monthCommitments.length === 0 ? (
+            {listedCommitments.length === 0 ? (
               <EmptyMessage text="Adicionem uma conta ou dívida para acompanhar o valor e quando ela termina." />
             ) : (
               <div className="commitment-list">
-                {monthCommitments
+                {listedCommitments
                   .slice()
-                  .sort((a, b) => a.dueDay - b.dueDay)
+                  .sort(
+                    (a, b) =>
+                      a.startMonth.localeCompare(b.startMonth) ||
+                      a.dueDay - b.dueDay,
+                  )
                   .map((item) => {
+                    const startsLater = item.startMonth > currentMonth
                     const paid = paidCommitmentIds.has(item.id)
                     return (
                       <article className="commitment-card" key={item.id}>
@@ -595,15 +654,22 @@ function App({ teamId, teamName, userName, onLogout, onInvite }: AppProps) {
                         <div className="commitment-card-copy">
                           <strong>{item.name}</strong>
                           <span>
-                            Vence dia {item.dueDay}
-                            {item.endDate
-                              ? ` · até ${formatDate(item.endDate)}`
-                              : ' · recorrente'}
+                            {startsLater
+                              ? `Começa em ${formatMonth(item.startMonth)} · vence dia ${item.dueDay}`
+                              : `Vence dia ${item.dueDay}`}
+                            {!startsLater &&
+                              (item.endDate
+                                ? ` · até ${formatDate(item.endDate)}`
+                                : ' · recorrente')}
                           </span>
                         </div>
                         <div className="commitment-card-action">
                           <strong>{formatCurrency(item.amountCents)}</strong>
-                          {paid ? (
+                          {startsLater ? (
+                            <span className="paid-label">
+                              Ainda não começa neste mês
+                            </span>
+                          ) : paid ? (
                             <span className="paid-label">Pago este mês</span>
                           ) : (
                             <button
