@@ -29,7 +29,8 @@ const config = {
     .VITE_APPWRITE_TRANSACTIONS_TABLE_ID as string | undefined,
   commitmentsTableId: import.meta.env
     .VITE_APPWRITE_COMMITMENTS_TABLE_ID as string | undefined,
-  planningTableId: 'planning',
+  // Appwrite generated this table ID when the table was created with name "planning".
+  planningTableId: '6b0c8445003516c242a5',
 }
 
 export const appwriteConfigured = Object.values(config).every(Boolean)
