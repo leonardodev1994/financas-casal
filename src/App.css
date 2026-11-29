@@ -626,6 +626,51 @@
   color: var(--ink-soft);
 }
 
+.record-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.record-action-button {
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.record-action-button:hover:not(:disabled) {
+  background: #f4f6f1;
+  color: var(--green);
+}
+
+.record-action-button:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+
+.record-action-button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.record-action-delete:hover:not(:disabled) {
+  background: #fff0ed;
+  color: #a94436;
+}
+
 .empty-state {
   min-height: 105px;
   display: flex;
@@ -791,6 +836,10 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 5px;
+}
+
+.commitment-card-action .record-actions {
+  margin-top: 3px;
 }
 
 .commitment-card-action > strong {
@@ -1118,6 +1167,23 @@
 
   .commitment-card-action {
     max-width: 105px;
+  }
+
+  .transaction-row {
+    gap: 6px;
+  }
+
+  .transaction-amount {
+    font-size: 10px;
+  }
+
+  .record-actions {
+    gap: 2px;
+  }
+
+  .record-action-button {
+    width: 26px;
+    height: 26px;
   }
 
   .app-footer {
