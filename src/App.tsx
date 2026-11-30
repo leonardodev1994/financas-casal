@@ -69,6 +69,7 @@ function formatCurrency(cents: number) {
 }
 
 function formatDate(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date
   const parsedDate = new Date(`${date}T12:00:00`)
   if (Number.isNaN(parsedDate.getTime())) return date
   return new Intl.DateTimeFormat('pt-BR', {
@@ -78,6 +79,7 @@ function formatDate(date: string) {
 }
 
 function formatMonth(month: string) {
+  if (!/^\d{4}-\d{2}$/.test(month)) return month
   const parsedMonth = new Date(`${month}-01T12:00:00`)
   if (Number.isNaN(parsedMonth.getTime())) return month
   return new Intl.DateTimeFormat('pt-BR', {
