@@ -69,17 +69,21 @@ function formatCurrency(cents: number) {
 }
 
 function formatDate(date: string) {
+  const parsedDate = new Date(`${date}T12:00:00`)
+  if (Number.isNaN(parsedDate.getTime())) return date
   return new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
     month: 'short',
-  }).format(new Date(`${date}T12:00:00`))
+  }).format(parsedDate)
 }
 
 function formatMonth(month: string) {
+  const parsedMonth = new Date(`${month}-01T12:00:00`)
+  if (Number.isNaN(parsedMonth.getTime())) return month
   return new Intl.DateTimeFormat('pt-BR', {
     month: 'short',
     year: 'numeric',
-  }).format(new Date(`${month}-01T12:00:00`))
+  }).format(parsedMonth)
 }
 
 function parseAmount(value: string) {
