@@ -69,9 +69,8 @@ function formatCurrency(cents: number) {
 }
 
 function formatDate(date: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date
-  const parsedDate = new Date(`${date}T12:00:00`)
-  if (Number.isNaN(parsedDate.getTime())) return date
+  const parsedDate = parseDateValue(date)
+  if (!parsedDate) return date
   return new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
     month: 'short',
@@ -79,13 +78,24 @@ function formatDate(date: string) {
 }
 
 function formatMonth(month: string) {
-  if (!/^\d{4}-\d{2}$/.test(month)) return month
-  const parsedMonth = new Date(`${month}-01T12:00:00`)
-  if (Number.isNaN(parsedMonth.getTime())) return month
+  const parsedMonth = parseMonthValue(month)
+  if (!parsedMonth) return month
   return new Intl.DateTimeFormat('pt-BR', {
     month: 'short',
     year: 'numeric',
   }).format(parsedMonth)
+}
+
+function parseDateValue(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+  const parsedDate = new Date(`${date}T12:00:00`)
+  return Number.isNaN(parsedDate.getTime()) ? null : parsedDate
+}
+
+function parseMonthValue(month: string) {
+  if (!/^\d{4}-\d{2}$/.test(month)) return null
+  const parsedMonth = new Date(`${month}-01T12:00:00`)
+  return Number.isNaN(parsedMonth.getTime()) ? null : parsedMonth
 }
 
 function parseAmount(value: string) {
@@ -113,6 +123,13 @@ function commitmentDate(commitment: Commitment, month: string) {
   }
   const day = Math.min(commitment.dueDay, daysInMonth(month))
   return `${month}-${String(day).padStart(2, '0')}`
+}
+
+function isCommitmentActiveInMonth(commitment: Commitment, month: string) {
+  return (
+    commitment.startMonth <= month &&
+    (!commitment.endDate || commitment.endDate.slice(0, 7) >= month)
+  )
 }
 
 function payoffMonths(debt: DebtPlan) {
@@ -154,6 +171,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
   const [planningModal, setPlanningModal] = useState<PlanningKind | null>(null)
   const [editingPlan, setEditingPlan] = useState<PlanningItem | null>(null)
   const [planningFormError, setPlanningFormError] = useState('')
+  const [overviewMonth, setOverviewMonth] = useState(() => monthString())
   const [calendarMonth, setCalendarMonth] = useState(() => monthString())
   const [reportMonth, setReportMonth] = useState(() => monthString())
   const [payoffStrategy, setPayoffStrategy] = useState<'avalanche' | 'snowball'>('avalanche')
@@ -179,6 +197,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
     month: 'long',
     year: 'numeric',
   }).format(today)
+  const overviewMonthLabel = formatMonth(overviewMonth)
 
   const refreshData = useCallback(async () => {
     try {
@@ -219,34 +238,53 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
     () => visibleData.transactions.filter((item) => item.date.startsWith(currentMonth)),
     [currentMonth, visibleData.transactions],
   )
+  const overviewMonthTransactions = useMemo(
+    () => visibleData.transactions.filter((item) => item.date.startsWith(overviewMonth)),
+    [overviewMonth, visibleData.transactions],
+  )
 
-  const totals = useMemo(() => {
-    const income = monthTransactions
-      .filter((item) => item.kind === 'income')
-      .reduce((sum, item) => sum + item.amountCents, 0)
-    const expenses = monthTransactions
-      .filter((item) => item.kind === 'expense')
-      .reduce((sum, item) => sum + item.amountCents, 0)
-    return { income, expenses, balance: income - expenses }
-  }, [monthTransactions])
+  const overviewMonthCommitments = useMemo(
+    () =>
+      visibleData.commitments.filter((item) =>
+        isCommitmentActiveInMonth(item, overviewMonth),
+      ),
+    [overviewMonth, visibleData.commitments],
+  )
+  const overviewMonthPaidCommitmentIds = new Set(
+    overviewMonthTransactions
+      .map((item) => item.commitmentId)
+      .filter((id): id is string => Boolean(id)),
+  )
+  const overviewMonthCommitmentsTotal = overviewMonthCommitments.reduce(
+    (sum, item) => sum + item.amountCents,
+    0,
+  )
+  const overviewMonthManualExpenses = overviewMonthTransactions
+    .filter((item) => item.kind === 'expense' && !item.commitmentId)
+    .reduce((sum, item) => sum + item.amountCents, 0)
+  const overviewIncome = overviewMonthTransactions
+    .filter((item) => item.kind === 'income')
+    .reduce((sum, item) => sum + item.amountCents, 0)
+  const overviewExpenses = overviewMonthManualExpenses + overviewMonthCommitmentsTotal
+  const overviewBalance = overviewIncome - overviewExpenses
 
   const monthCommitments = useMemo(
     () =>
       visibleData.commitments.filter(
         (item) =>
-          item.startMonth <= currentMonth &&
-          (!item.endDate || item.endDate.slice(0, 7) >= currentMonth),
+          item.startMonth <= overviewMonth &&
+          (!item.endDate || item.endDate.slice(0, 7) >= overviewMonth),
       ),
-    [currentMonth, visibleData.commitments],
+    [overviewMonth, visibleData.commitments],
   )
   const upcomingCommitments = useMemo(
     () =>
       visibleData.commitments.filter(
         (item) =>
-          item.startMonth > currentMonth &&
+          item.startMonth > overviewMonth &&
           (!item.endDate || item.endDate.slice(0, 7) >= item.startMonth),
       ),
-    [currentMonth, visibleData.commitments],
+    [overviewMonth, visibleData.commitments],
   )
   const listedCommitments = useMemo(
     () =>
@@ -261,34 +299,70 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
   const reportTransactions = visibleData.transactions.filter((item) =>
     item.date.startsWith(reportMonth),
   )
+  const reportCommitments = visibleData.commitments.filter((item) =>
+    isCommitmentActiveInMonth(item, reportMonth),
+  )
   const reportIncome = reportTransactions
     .filter((item) => item.kind === 'income')
     .reduce((sum, item) => sum + item.amountCents, 0)
-  const reportExpenses = reportTransactions
-    .filter((item) => item.kind === 'expense')
+  const reportCommitmentsTotal = reportCommitments.reduce(
+    (sum, item) => sum + item.amountCents,
+    0,
+  )
+  const reportManualExpenses = reportTransactions
+    .filter((item) => item.kind === 'expense' && !item.commitmentId)
     .reduce((sum, item) => sum + item.amountCents, 0)
-  const reportCategoryExpenses = expenseCategories
-    .map((category) => ({
-      category,
-      cents: reportTransactions
-        .filter((item) => item.kind === 'expense' && item.category === category)
-        .reduce((sum, item) => sum + item.amountCents, 0),
-    }))
-    .filter((item) => item.cents > 0)
+  const reportExpenses = reportManualExpenses + reportCommitmentsTotal
+  const reportCategoryMap = new Map<string, number>()
+  for (const transaction of reportTransactions) {
+    if (transaction.kind !== 'expense' || transaction.commitmentId) continue
+    reportCategoryMap.set(
+      transaction.category,
+      (reportCategoryMap.get(transaction.category) ?? 0) + transaction.amountCents,
+    )
+  }
+  if (reportCommitmentsTotal > 0) {
+    reportCategoryMap.set(
+      'Dívida',
+      (reportCategoryMap.get('Dívida') ?? 0) + reportCommitmentsTotal,
+    )
+  }
+  const reportCategoryExpenses = Array.from(reportCategoryMap.entries())
+    .map(([category, cents]) => ({ category, cents }))
     .sort((a, b) => b.cents - a.cents)
   const sixMonthReport = Array.from({ length: 6 }, (_, index) => {
     const month = shiftMonth(reportMonth, index - 5)
     const transactions = visibleData.transactions.filter((item) =>
       item.date.startsWith(month),
     )
+    const monthCommitmentsTotal = visibleData.commitments
+      .filter((item) => isCommitmentActiveInMonth(item, month))
+      .reduce((sum, item) => sum + item.amountCents, 0)
+    const monthManualExpenses = transactions
+      .filter((item) => item.kind === 'expense' && !item.commitmentId)
+      .reduce((sum, item) => sum + item.amountCents, 0)
     return {
       month,
       income: transactions
         .filter((item) => item.kind === 'income')
         .reduce((sum, item) => sum + item.amountCents, 0),
-      expenses: transactions
-        .filter((item) => item.kind === 'expense')
-        .reduce((sum, item) => sum + item.amountCents, 0),
+      expenses: monthManualExpenses + monthCommitmentsTotal,
+    }
+  })
+  const overviewExpenseHistory = Array.from({ length: 6 }, (_, index) => {
+    const month = shiftMonth(overviewMonth, index - 5)
+    const monthTransactions = visibleData.transactions.filter((item) =>
+      item.date.startsWith(month),
+    )
+    const monthCommitmentsTotal = visibleData.commitments
+      .filter((item) => isCommitmentActiveInMonth(item, month))
+      .reduce((sum, item) => sum + item.amountCents, 0)
+    const monthManualExpenses = monthTransactions
+      .filter((item) => item.kind === 'expense' && !item.commitmentId)
+      .reduce((sum, item) => sum + item.amountCents, 0)
+    return {
+      month,
+      expenses: monthManualExpenses + monthCommitmentsTotal,
     }
   })
   const calendarCommitments = visibleData.commitments
@@ -307,31 +381,68 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
       : a.balanceCents - b.balanceCents,
   )
 
+  const paidCommitmentsByMonth = useMemo(() => {
+    const paidMap = new Map<string, Set<string>>()
+    for (const transaction of visibleData.transactions) {
+      if (!transaction.commitmentId || !/^\d{4}-\d{2}-\d{2}$/.test(transaction.date)) continue
+      const month = transaction.date.slice(0, 7)
+      const monthSet = paidMap.get(month) ?? new Set<string>()
+      monthSet.add(transaction.commitmentId)
+      paidMap.set(month, monthSet)
+    }
+    return paidMap
+  }, [visibleData.transactions])
+
   const upcomingReminders = visibleData.commitments
     .map((item) => {
-      const nextMonth = item.startMonth > currentMonth ? item.startMonth : currentMonth
-      let date = commitmentDate(item, nextMonth)
-      if (date && date < localDateString()) date = commitmentDate(item, shiftMonth(nextMonth, 1))
-      return { item, date }
-    })
-    .filter((entry) => entry.date)
-    .filter((entry) => {
+      const startMonth = item.startMonth > currentMonth ? item.startMonth : currentMonth
+      let reminderMonth = startMonth
+      let reminderDate = commitmentDate(item, reminderMonth)
+      const todayDate = parseDateValue(localDateString())
+      const commitmentCurrentDate = reminderDate ? parseDateValue(reminderDate) : null
+      if (
+        todayDate &&
+        commitmentCurrentDate &&
+        commitmentCurrentDate.getTime() < todayDate.getTime()
+      ) {
+        reminderMonth = shiftMonth(reminderMonth, 1)
+        reminderDate = commitmentDate(item, reminderMonth)
+      }
+      if (!reminderDate) return null
+      if (paidCommitmentsByMonth.get(reminderMonth)?.has(item.id)) return null
+      const parsedReminderDate = parseDateValue(reminderDate)
+      const parsedTodayDate = parseDateValue(localDateString())
+      if (!parsedReminderDate || !parsedTodayDate) return null
       const daysUntil = Math.round(
-        (new Date(`${entry.date}T12:00:00`).getTime() - new Date(`${localDateString()}T12:00:00`).getTime()) /
-          86400000,
+        (parsedReminderDate.getTime() - parsedTodayDate.getTime()) / 86400000,
       )
-      return daysUntil >= 0 && daysUntil <= 3
+      if (daysUntil < -3 || daysUntil > 3) return null
+      return {
+        item,
+        date: reminderDate,
+        month: reminderMonth,
+        status: daysUntil < 0 ? 'overdue' : 'upcoming',
+      }
     })
+    .filter((entry): entry is { item: Commitment; date: string; month: string; status: 'upcoming' | 'overdue' } => Boolean(entry))
 
   useEffect(() => {
     if (notificationPermission !== 'granted') return
     for (const reminder of upcomingReminders) {
-      const key = `reminder:${teamId}:${reminder.item.id}:${reminder.date}`
+      const key = `reminder:${teamId}:${reminder.item.id}:${reminder.month}:${reminder.status}`
       if (window.localStorage.getItem(key)) continue
-      new Notification('Conta vencendo em breve', {
-        body: `${reminder.item.name} vence em ${formatDate(reminder.date)}.`,
+      new Notification(
+        reminder.status === 'overdue'
+          ? 'Conta em atraso'
+          : 'Conta vencendo em breve',
+        {
+          body:
+            reminder.status === 'overdue'
+              ? `${reminder.item.name} venceu em ${formatDate(reminder.date)} e segue em aberto.`
+              : `${reminder.item.name} vence em ${formatDate(reminder.date)}.`,
         tag: key,
-      })
+        },
+      )
       window.localStorage.setItem(key, 'sent')
     }
   }, [notificationPermission, teamId, upcomingReminders])
@@ -341,15 +452,16 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
       .map((item) => item.commitmentId)
       .filter((id): id is string => Boolean(id)),
   )
-  const unpaidCommitments = monthCommitments.filter(
-    (item) => !paidCommitmentIds.has(item.id),
+  const overviewUnpaidCommitments = overviewMonthCommitments.filter(
+    (item) => !overviewMonthPaidCommitmentIds.has(item.id),
   )
-  const committedAmount = unpaidCommitments.reduce(
+  const overviewCommittedAmount = overviewUnpaidCommitments.reduce(
     (sum, item) => sum + item.amountCents,
     0,
   )
-  const estimatedAvailable = totals.balance - committedAmount
-  const recentTransactions = [...monthTransactions]
+  const overviewPaidCommitmentsAmount =
+    overviewMonthCommitmentsTotal - overviewCommittedAmount
+  const recentTransactions = [...overviewMonthTransactions]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5)
 
@@ -866,12 +978,35 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
 
         {activeTab === 'overview' && (
           <section className="overview">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">ANÁLISE MENSAL</p>
+                <h2>Resumo do mês</h2>
+              </div>
+              <div className="month-controls">
+                <button
+                  className="month-step"
+                  aria-label="Mês anterior"
+                  onClick={() => setOverviewMonth((month) => shiftMonth(month, -1))}
+                >
+                  ‹
+                </button>
+                <strong>{overviewMonthLabel}</strong>
+                <button
+                  className="month-step"
+                  aria-label="Próximo mês"
+                  onClick={() => setOverviewMonth((month) => shiftMonth(month, 1))}
+                >
+                  ›
+                </button>
+              </div>
+            </div>
             <div className="balance-card">
               <div className="balance-copy">
                 <p className="card-kicker">SALDO DO MÊS</p>
-                <p className="balance-amount">{formatCurrency(totals.balance)}</p>
+                <p className="balance-amount">{formatCurrency(overviewBalance)}</p>
                 <p className="balance-caption">
-                  Entradas menos gastos registrados
+                  Entradas menos despesas do mês (incluindo compromissos)
                 </p>
               </div>
               <div className="balance-art" aria-hidden="true">
@@ -892,7 +1027,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
                 </span>
                 <div>
                   <p>Entradas</p>
-                  <strong>{formatCurrency(totals.income)}</strong>
+                  <strong>{formatCurrency(overviewIncome)}</strong>
                 </div>
                 <button
                   className="small-add"
@@ -908,7 +1043,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
                 </span>
                 <div>
                   <p>Gastos</p>
-                  <strong>{formatCurrency(totals.expenses)}</strong>
+                  <strong>{formatCurrency(overviewExpenses)}</strong>
                 </div>
                 <button
                   className="small-add"
@@ -923,8 +1058,8 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
             <section className="section-block">
               <div className="section-heading">
                 <div>
-                  <p className="eyebrow">OLHO NO MÊS</p>
-                  <h2>Depois dos compromissos</h2>
+                  <p className="eyebrow">COMPROMISSOS SÃO DÍVIDAS</p>
+                  <h2>Status dos compromissos do mês</h2>
                 </div>
                 <button
                   className="text-button"
@@ -939,17 +1074,44 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
                     ✓
                   </span>
                   <div>
-                    <p>Disponível estimado</p>
+                    <p>Pagos x em aberto</p>
                     <span>
-                      {unpaidCommitments.length === 0
+                      {overviewUnpaidCommitments.length === 0
                         ? upcomingCommitments.length > 0
                           ? `${upcomingCommitments.length} compromisso${upcomingCommitments.length === 1 ? '' : 's'} ${upcomingCommitments.length === 1 ? 'começa' : 'começam'} em ${formatMonth(upcomingCommitments[0].startMonth)}`
-                          : 'Nenhum compromisso pendente neste mês'
-                        : `${formatCurrency(committedAmount)} em compromissos pendentes`}
+                          : 'Todos os compromissos deste mês estão pagos'
+                        : `${overviewUnpaidCommitments.length} em aberto · ${monthCommitments.length - overviewUnpaidCommitments.length} pagos`}
                     </span>
                   </div>
                 </div>
-                <strong>{formatCurrency(estimatedAvailable)}</strong>
+                <strong>{formatCurrency(overviewCommittedAmount)}</strong>
+              </div>
+              <div className="report-summary">
+                <article className="planning-card">
+                  <span>Despesas totais do mês</span>
+                  <strong>{formatCurrency(overviewExpenses)}</strong>
+                </article>
+                <article className="planning-card">
+                  <span>Compromissos pagos</span>
+                  <strong className="report-income">{formatCurrency(overviewPaidCommitmentsAmount)}</strong>
+                </article>
+                <article className="planning-card">
+                  <span>Compromissos em aberto</span>
+                  <strong className={overviewCommittedAmount > 0 ? 'report-negative' : 'report-income'}>
+                    {formatCurrency(overviewCommittedAmount)}
+                  </strong>
+                </article>
+              </div>
+              <div className="planning-list">
+                {overviewExpenseHistory.map((entry) => (
+                  <article className="planning-card" key={`overview-expense-${entry.month}`}>
+                    <div className="planning-card-heading">
+                      <strong>{formatMonth(entry.month)}</strong>
+                      <strong>{formatCurrency(entry.expenses)}</strong>
+                    </div>
+                    <small>Despesas do mês (lançamentos + compromissos)</small>
+                  </article>
+                ))}
               </div>
               {monthCommitments.length > 0 && (
                 <div className="commitment-preview">
@@ -1002,8 +1164,8 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
                   <div>
                     <strong>O primeiro registro é o começo</strong>
                     <p>
-                      Anotem uma entrada ou um gasto para começar a entender o
-                      mês.
+                      Anotem uma entrada ou um gasto para começar a entender
+                      {` ${overviewMonthLabel}.`}
                     </p>
                   </div>
                   <button
@@ -1023,7 +1185,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
               )}
             </section>
 
-            {monthTransactions.filter(
+            {overviewMonthTransactions.filter(
               (item) => item.kind === 'expense' && item.amountCents <= 2000,
             ).length >= 3 && (
               <section className="learning-card">
@@ -1036,14 +1198,14 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
                   <p>
                     Vocês registraram{' '}
                     {
-                      monthTransactions.filter(
+                      overviewMonthTransactions.filter(
                         (item) =>
                           item.kind === 'expense' && item.amountCents <= 2000,
                       ).length
                     }{' '}
                     gastos de até R$ 20, somando{' '}
                     {formatCurrency(
-                      monthTransactions
+                      overviewMonthTransactions
                         .filter(
                           (item) =>
                             item.kind === 'expense' &&
@@ -1101,7 +1263,8 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
               </button>
             </div>
             <p className="commitment-note">
-              Marcar uma conta como paga também registra o gasto no histórico.
+              Todo compromisso já entra como despesa do mês. Marcar como pago
+              serve para controle e registra a quitação no histórico.
             </p>
             {listedCommitments.length === 0 ? (
               <EmptyMessage text="Adicionem uma conta ou dívida para acompanhar o valor e quando ela termina." />
@@ -1453,6 +1616,9 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
               <article className="planning-card"><span>Gastos</span><strong>{formatCurrency(reportExpenses)}</strong></article>
               <article className="planning-card"><span>Resultado</span><strong className={reportIncome - reportExpenses < 0 ? 'report-negative' : 'report-income'}>{formatCurrency(reportIncome - reportExpenses)}</strong></article>
             </div>
+            <p className="commitment-note">
+              Gastos incluem lançamentos avulsos e compromissos ativos no mês.
+            </p>
             <section className="planning-section">
               <div className="section-heading"><div><p className="eyebrow">PARA ONDE VAI</p><h3>Gastos por categoria</h3></div></div>
               {reportCategoryExpenses.length === 0 ? (
