@@ -933,10 +933,10 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
       <main className="main-content">
         <div className="page-heading">
           <div>
-            <p className="eyebrow">FINANÇAS DO CASAL</p>
-            <h1>Olá, vocês.</h1>
+            <p className="eyebrow">FINANÇAS DA FAMÍLIA</p>
+            <h1>Olá, Família! 🫶</h1>
             <p className="month-label">
-              Acompanhem o dinheiro de <span>{monthLabel}</span>
+              Acompanhem o dinheiro de <span>{monthLabel}</span> <span>• 4 membros ativos</span>
             </p>
           </div>
           <button
@@ -957,15 +957,14 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
         )}
         {dataLoading && (
           <div className="notice notice-info" role="status">
-            Sincronizando os dados do casal…
+            Sincronizando os dados da família…
           </div>
         )}
         <div className="notice notice-info">
           <span className="notice-icon" aria-hidden="true">
             i
           </span>
-          Os lançamentos são compartilhados com os membros deste espaço do
-          casal.
+          ℹ️ Os lançamentos são compartilhados entre todos os membros da família.
         </div>
 
         <nav className="tab-bar" aria-label="Navegação principal">
@@ -1032,57 +1031,39 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
                 </button>
               </div>
             </div>
-            <div className="balance-card">
-              <div className="balance-copy">
-                <p className="card-kicker">SALDO DO MÊS</p>
-                <p className="balance-amount">{formatCurrency(overviewBalance)}</p>
-                <p className="balance-caption">
-                  Entradas menos despesas do mês (incluindo compromissos)
-                </p>
-              </div>
-              <div className="balance-art" aria-hidden="true">
-                <span className="art-circle art-circle-one" />
-                <span className="art-circle art-circle-two" />
-                <span className="art-card">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-              </div>
-            </div>
-
-            <div className="stat-grid">
-              <article className="stat-card">
-                <span className="stat-icon income-icon" aria-hidden="true">
-                  ↙
-                </span>
-                <div>
-                  <p>Entradas</p>
-                  <strong>{formatCurrency(overviewIncome)}</strong>
+            <div className="kpi-grid">
+              <article className="balance-card kpi-card">
+                <div className="balance-copy">
+                  <p className="card-kicker">SALDO DO MÊS</p>
+                  {overviewBalance < 0 && (
+                    <span className="balance-alert">⚠️ Alerta de saldo</span>
+                  )}
+                  <p className="balance-amount">{formatCurrency(overviewBalance)}</p>
+                  <p className="balance-caption">Entradas menos despesas</p>
                 </div>
-                <button
-                  className="small-add"
-                  aria-label="Registrar entrada"
-                  onClick={() => showTransactionForm('income')}
-                >
-                  +
-                </button>
+                <div className="balance-art" aria-hidden="true">
+                  <span className="art-circle art-circle-one" />
+                  <span className="art-circle art-circle-two" />
+                  <span className="art-card"><span /><span /><span /></span>
+                </div>
               </article>
-              <article className="stat-card">
-                <span className="stat-icon expense-icon" aria-hidden="true">
-                  ↗
-                </span>
-                <div>
-                  <p>Gastos</p>
-                  <strong>{formatCurrency(overviewExpenses)}</strong>
+
+              <article className="stat-card kpi-card">
+                <div className="kpi-card-heading">
+                  <span>Total de Entradas</span>
+                  <span className="status-badge income-badge">↗ Entrada</span>
                 </div>
-                <button
-                  className="small-add"
-                  aria-label="Registrar gasto"
-                  onClick={() => showTransactionForm('expense')}
-                >
-                  +
-                </button>
+                <strong>+ {formatCurrency(overviewIncome)}</strong>
+                <button className="small-add" aria-label="Registrar entrada" onClick={() => showTransactionForm('income')}>+</button>
+              </article>
+
+              <article className="stat-card kpi-card">
+                <div className="kpi-card-heading">
+                  <span>Total de Despesas</span>
+                  <span className="status-badge expense-badge">↘ Despesa</span>
+                </div>
+                <strong>{formatCurrency(overviewExpenses)}</strong>
+                <button className="small-add" aria-label="Registrar gasto" onClick={() => showTransactionForm('expense')}>+</button>
               </article>
             </div>
 
@@ -1735,17 +1716,31 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
         )}
       </main>
 
-      <button
-        className="mobile-add"
-        aria-label="Adicionar lançamento"
-        onClick={() => showTransactionForm()}
-      >
-        <span aria-hidden="true">+</span>
-      </button>
+      <nav className="mobile-bottom-nav" aria-label="Navegação móvel">
+        <button className={activeTab === 'overview' ? 'active' : ''} type="button" onClick={() => setActiveTab('overview')}>
+          <span aria-hidden="true">⌂</span>
+          <small>Resumo</small>
+        </button>
+        <button className={activeTab === 'transactions' ? 'active' : ''} type="button" onClick={() => setActiveTab('transactions')}>
+          <span aria-hidden="true">≡</span>
+          <small>Lançamentos</small>
+        </button>
+        <button className="mobile-new-entry" type="button" aria-label="Novo lançamento" onClick={() => showTransactionForm()}>
+          <span aria-hidden="true">+</span>
+        </button>
+        <button className={activeTab === 'commitments' ? 'active' : ''} type="button" onClick={() => setActiveTab('commitments')}>
+          <span aria-hidden="true">◫</span>
+          <small>Compromissos</small>
+        </button>
+        <button className={activeTab === 'planning' ? 'active' : ''} type="button" onClick={() => setActiveTab('planning')}>
+          <span aria-hidden="true">▤</span>
+          <small>Planejamento</small>
+        </button>
+      </nav>
 
       <footer className="app-footer">
         <span>Feito para cuidar do dinheiro juntos.</span>
-        <span>Os dados são sincronizados pelo Appwrite no espaço do casal.</span>
+        <span>Os dados são sincronizados pelo Appwrite no espaço da família.</span>
       </footer>
 
       {transactionModal && (
@@ -1877,7 +1872,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
               />
             </label>
             <p className="form-note">
-              O lançamento será salvo no espaço do casal e sincronizado entre vocês.
+              O lançamento será salvo no espaço da família e sincronizado entre todos.
             </p>
             <button
               className="button button-primary form-submit"
@@ -2045,7 +2040,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
               : planningModal === 'budget'
                 ? 'Novo limite mensal'
                 : planningModal === 'goal'
-                  ? 'Nova meta do casal'
+                  ? 'Nova meta da família'
                   : planningModal === 'account'
                     ? 'Adicionar conta ou cartão'
                     : 'Novo plano de dívida'
@@ -2127,7 +2122,7 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
 
       {inviteModal && (
         <Modal
-          title={inviteSentEmail ? 'Convite enviado' : 'Convidar para o espaço do casal'}
+          title={inviteSentEmail ? 'Convite enviado' : 'Convidar para o espaço da família'}
           onClose={() => {
             setInviteModal(false)
             setInviteSentEmail('')

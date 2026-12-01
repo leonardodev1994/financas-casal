@@ -139,7 +139,7 @@ function SessionGate() {
 
   async function inviteMember(email: string) {
     const household = households[0]
-    if (!household) throw new Error('Crie o espaço do casal antes de convidar.')
+    if (!household) throw new Error('Crie o espaço da família antes de convidar.')
 
     const { memberships } = await teams.listMemberships({
       teamId: household.$id,
@@ -151,7 +151,7 @@ function SessionGate() {
     )
 
     if (existingMembership?.confirm) {
-      throw new Error('Essa pessoa já faz parte do espaço do casal. Ela pode entrar com o e-mail e a senha da conta.')
+      throw new Error('Essa pessoa já faz parte do espaço da família. Ela pode entrar com o e-mail e a senha da conta.')
     }
 
     // Appwrite does not resend a pending team invitation. Remove only the
@@ -377,7 +377,7 @@ function AuthenticationPage({
         <span className="brand-mark" aria-hidden="true">
           n
         </span>
-        <p className="eyebrow">FINANÇAS DO CASAL</p>
+        <p className="eyebrow">FINANÇAS DA FAMÍLIA</p>
         {recovering ? (
           <>
             <h1>{recoverySent ? 'Crie sua senha' : 'Recuperar acesso'}</h1>
