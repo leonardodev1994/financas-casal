@@ -185,6 +185,11 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
   const [passwordError, setPasswordError] = useState('')
   const [passwordUpdated, setPasswordUpdated] = useState(false)
   const [transactionKind, setTransactionKind] = useState<TransactionKind>('expense')
+  const [transactionSearch, setTransactionSearch] = useState('')
+  const [transactionFilterKind, setTransactionFilterKind] = useState<TransactionKind | 'all'>('all')
+  const [transactionFilterCategory, setTransactionFilterCategory] = useState('all')
+  const [transactionFilterMonth, setTransactionFilterMonth] = useState(() => monthString())
+  const [transactionDetails, setTransactionDetails] = useState<Transaction | null>(null)
 
   useEffect(() => {
     if ('Notification' in window) {
@@ -481,6 +486,9 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
       amountCents,
       date: String(form.get('date')),
       commitmentId: editingTransaction?.commitmentId,
+      account: String(form.get('account') ?? '').trim(),
+      notes: String(form.get('notes') ?? '').trim(),
+      status: String(form.get('status') ?? 'confirmed') as 'confirmed' | 'pending',
     }
     setSaving(true)
     setDataError('')
@@ -500,6 +508,9 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
           category: transaction.category,
           amountCents,
           date: transaction.date,
+          account: transaction.account,
+          notes: transaction.notes,
+          status: transaction.status,
         })
       }
       await refreshData()
@@ -853,9 +864,29 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
     setCommitmentModal(true)
   }
 
-  const sortedTransactions = [...monthTransactions].sort((a, b) =>
-    b.date.localeCompare(a.date),
-  )
+  const transactionFilterCategories = Array.from(
+    new Set(visibleData.transactions.map((item) => item.category)),
+  ).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  const filteredTransactions = visibleData.transactions
+    .filter((item) => item.date.startsWith(transactionFilterMonth))
+    .filter((item) => transactionFilterKind === 'all' || item.kind === transactionFilterKind)
+    .filter((item) =>
+      transactionFilterCategory === 'all' || item.category === transactionFilterCategory,
+    )
+    .filter((item) => {
+      const search = transactionSearch.trim().toLocaleLowerCase('pt-BR')
+      if (!search) return true
+      return [item.description, item.category, item.account, item.notes]
+        .filter((value): value is string => Boolean(value))
+        .some((value) => value.toLocaleLowerCase('pt-BR').includes(search))
+    })
+    .sort((a, b) => b.date.localeCompare(a.date))
+  const filteredIncome = filteredTransactions
+    .filter((item) => item.kind === 'income')
+    .reduce((sum, item) => sum + item.amountCents, 0)
+  const filteredExpenses = filteredTransactions
+    .filter((item) => item.kind === 'expense')
+    .reduce((sum, item) => sum + item.amountCents, 0)
 
   return (
     <div className="app-shell">
@@ -1235,13 +1266,61 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
                 <span aria-hidden="true">+</span> Adicionar
               </button>
             </div>
-            {sortedTransactions.length === 0 ? (
-              <EmptyMessage text="Os lançamentos deste mês vão aparecer aqui." />
+            <div className="transaction-toolbar">
+              <label className="transaction-search">
+                Buscar
+                <input
+                  type="search"
+                  value={transactionSearch}
+                  onChange={(event) => setTransactionSearch(event.target.value)}
+                  placeholder="Descrição, categoria ou conta"
+                />
+              </label>
+              <label>
+                Mês
+                <input
+                  type="month"
+                  value={transactionFilterMonth}
+                  onChange={(event) => setTransactionFilterMonth(event.target.value)}
+                />
+              </label>
+              <label>
+                Tipo
+                <select
+                  value={transactionFilterKind}
+                  onChange={(event) => setTransactionFilterKind(event.target.value as TransactionKind | 'all')}
+                >
+                  <option value="all">Todos</option>
+                  <option value="income">Entradas</option>
+                  <option value="expense">Gastos</option>
+                </select>
+              </label>
+              <label>
+                Categoria
+                <select
+                  value={transactionFilterCategory}
+                  onChange={(event) => setTransactionFilterCategory(event.target.value)}
+                >
+                  <option value="all">Todas</option>
+                  {transactionFilterCategories.map((category) => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="report-summary transaction-summary">
+              <article className="planning-card"><span>Entradas filtradas</span><strong className="report-income">{formatCurrency(filteredIncome)}</strong></article>
+              <article className="planning-card"><span>Gastos filtrados</span><strong>{formatCurrency(filteredExpenses)}</strong></article>
+              <article className="planning-card"><span>Saldo filtrado</span><strong className={filteredIncome - filteredExpenses < 0 ? 'report-negative' : 'report-income'}>{formatCurrency(filteredIncome - filteredExpenses)}</strong></article>
+            </div>
+            {filteredTransactions.length === 0 ? (
+              <EmptyMessage text="Nenhum lançamento encontrado com os filtros selecionados." />
             ) : (
               <TransactionList
-                items={sortedTransactions}
+                items={filteredTransactions}
                 onEdit={showTransactionEditor}
                 onRemove={(item) => void removeTransaction(item)}
+                onDetails={(item) => setTransactionDetails(item)}
                 disabled={saving}
               />
             )}
@@ -1766,6 +1845,37 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
                 ))}
               </select>
             </label>
+            <div className="form-row">
+              <label>
+                Conta de origem/destino
+                <input
+                  name="account"
+                  defaultValue={editingTransaction?.account ?? ''}
+                  placeholder="Ex.: conta corrente, carteira"
+                  maxLength={70}
+                />
+              </label>
+              <label>
+                Situação
+                <select
+                  name="status"
+                  defaultValue={editingTransaction?.status ?? 'confirmed'}
+                >
+                  <option value="confirmed">Confirmado</option>
+                  <option value="pending">Pendente</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              Observações
+              <textarea
+                name="notes"
+                defaultValue={editingTransaction?.notes ?? ''}
+                placeholder="Detalhes úteis sobre este lançamento"
+                maxLength={240}
+                rows={3}
+              />
+            </label>
             <p className="form-note">
               O lançamento será salvo no espaço do casal e sincronizado entre vocês.
             </p>
@@ -1781,6 +1891,58 @@ function App({ teamId, teamName, userName, onLogout, onInvite, onChangePassword 
                   : 'Salvar lançamento'}
             </button>
           </form>
+        </Modal>
+      )}
+
+      {transactionDetails && (
+        <Modal
+          title="Detalhes do lançamento"
+          onClose={() => setTransactionDetails(null)}
+        >
+          <div className="transaction-details">
+            <div className="transaction-details-heading">
+              <span className={`transaction-icon ${transactionDetails.kind}`} aria-hidden="true">
+                {transactionDetails.kind === 'income' ? '↙' : '↗'}
+              </span>
+              <div>
+                <strong>{transactionDetails.description}</strong>
+                <span>{formatDate(transactionDetails.date)} · {transactionDetails.category}</span>
+              </div>
+              <strong className={`transaction-amount ${transactionDetails.kind}`}>
+                {transactionDetails.kind === 'income' ? '+' : '−'}
+                {formatCurrency(transactionDetails.amountCents)}
+              </strong>
+            </div>
+            <dl>
+              <div><dt>Tipo</dt><dd>{transactionDetails.kind === 'income' ? 'Entrada' : 'Gasto'}</dd></div>
+              <div><dt>Situação</dt><dd>{transactionDetails.status === 'pending' ? 'Pendente' : 'Confirmado'}</dd></div>
+              <div><dt>Conta</dt><dd>{transactionDetails.account || 'Não informada'}</dd></div>
+              <div><dt>Observações</dt><dd>{transactionDetails.notes || 'Nenhuma observação'}</dd></div>
+            </dl>
+            <div className="form-row transaction-detail-actions">
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => {
+                  showTransactionEditor(transactionDetails)
+                  setTransactionDetails(null)
+                }}
+              >
+                Editar lançamento
+              </button>
+              <button
+                className="button button-danger"
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  void removeTransaction(transactionDetails)
+                  setTransactionDetails(null)
+                }}
+              >
+                Excluir
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
 
@@ -2118,11 +2280,13 @@ function TransactionList({
   items,
   onEdit,
   onRemove,
+  onDetails,
   disabled,
 }: {
   items: Transaction[]
   onEdit: (transaction: Transaction) => void
   onRemove: (transaction: Transaction) => void
+  onDetails?: (transaction: Transaction) => void
   disabled: boolean
 }) {
   return (
@@ -2135,13 +2299,20 @@ function TransactionList({
           >
             {item.kind === 'income' ? '↙' : '↗'}
           </span>
-          <div className="transaction-copy">
+          <button
+            className="transaction-copy transaction-copy-button"
+            type="button"
+            onClick={() => onDetails?.(item) ?? onEdit(item)}
+          >
             <strong>{item.description}</strong>
             <span>
               {item.category} <span className="date-divider">·</span>{' '}
               {formatDate(item.date)}
+              {item.account ? ` · ${item.account}` : ''}
             </span>
-          </div>
+            {item.notes && <small>{item.notes}</small>}
+            {item.status === 'pending' && <em className="status-pending">Pendente</em>}
+          </button>
           <strong className={`transaction-amount ${item.kind}`}>
             {item.kind === 'income' ? '+' : '−'}
             {formatCurrency(item.amountCents)}

@@ -52,6 +52,9 @@ type TransactionRow = Models.Row & {
   amountCents: number
   date: string
   commitmentId?: string
+  account?: string
+  notes?: string
+  status?: 'confirmed' | 'pending'
 }
 
 type CommitmentRow = Models.Row & {
@@ -153,6 +156,9 @@ function mapTransaction(row: TransactionRow): Transaction {
     amountCents: row.amountCents,
     date: row.date,
     commitmentId: row.commitmentId || undefined,
+    account: typeof row.account === 'string' ? row.account : '',
+    notes: typeof row.notes === 'string' ? row.notes : '',
+    status: row.status === 'pending' ? 'pending' : 'confirmed',
   }
 }
 

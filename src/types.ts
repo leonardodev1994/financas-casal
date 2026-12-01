@@ -1,5 +1,7 @@
 export type TransactionKind = 'income' | 'expense'
 
+export type TransactionStatus = 'confirmed' | 'pending'
+
 export type Transaction = {
   id: string
   kind: TransactionKind
@@ -8,6 +10,9 @@ export type Transaction = {
   amountCents: number
   date: string
   commitmentId?: string
+  account?: string
+  notes?: string
+  status?: TransactionStatus
 }
 
 export type Commitment = {

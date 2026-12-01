@@ -1101,11 +1101,155 @@
   margin-bottom: 15px;
 }
 
-.commitment-note {
+ .commitment-note {
   margin: -4px 0 10px;
   color: var(--muted);
   font-size: 10px;
   line-height: 1.5;
+}
+
+.transaction-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.7fr) repeat(3, minmax(120px, 0.7fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.transaction-toolbar label,
+.form-row label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.transaction-toolbar input,
+.transaction-toolbar select {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--ink-soft);
+  font: inherit;
+}
+
+.transaction-summary {
+  margin-bottom: 14px;
+}
+
+.transaction-copy-button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.transaction-copy small {
+  color: var(--muted);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-pending {
+  width: fit-content;
+  margin-top: 3px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #fff0d8;
+  color: #94611e;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.transaction-details {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.transaction-details-heading {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 11px;
+}
+
+.transaction-details-heading > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.transaction-details-heading strong {
+  color: var(--ink-soft);
+}
+
+.transaction-details-heading span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.transaction-details dl {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.transaction-details dl div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.transaction-details dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.transaction-details dd {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.transaction-detail-actions {
+  justify-content: flex-end;
+}
+
+.button-danger {
+  background: #b65343;
+  color: white;
+}
+
+@media (max-width: 760px) {
+  .transaction-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .transaction-search {
+    grid-column: 1 / -1;
+  }
+
+  .transaction-details-heading {
+    grid-template-columns: auto 1fr;
+  }
+
+  .transaction-details-heading > .transaction-amount {
+    grid-column: 1 / -1;
+  }
+
+  .transaction-details dl div {
+    grid-template-columns: 92px 1fr;
+  }
 }
 
 .simple-empty {
