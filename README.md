@@ -30,9 +30,15 @@ acessado pelo Safari e adicionado à tela de início.
 
 | Tabela | Colunas |
 | --- | --- |
-| `transactions` | `householdId` string(36), `kind` string(12), `description` string(70), `category` string(30), `amountCents` integer, `date` string(10), `commitmentId` string(36, opcional) |
+| `transactions` | `householdId` string(36), `kind` string(12), `description` string(70), `category` string(30), `amountCents` integer, `date` string(10), `commitmentId` string(36, opcional), `account` string(70, opcional), `notes` string(240, opcional), `status` string(12, opcional) |
 | `commitments` | `householdId` string(36), `name` string(70), `amountCents` integer, `dueDay` integer, `startMonth` string(7), `endDate` string(10, opcional) |
 | `planning` | `householdId` string(36), `kind` string(12), `payload` text |
+
+Em uma tabela `transactions` já existente, adicione também as colunas
+`account` (string, tamanho 70), `notes` (string, tamanho 240) e `status`
+(string, tamanho 12). Todas devem ser opcionais. Sem essas colunas, o Appwrite
+rejeita lançamentos com o erro `Unknown attribute`, por exemplo para `account`.
+Os valores de `status` usados pelo app são `confirmed` e `pending`.
 
 Crie também o índice ascendente `householdId` na tabela `planning`. Como nas
 outras tabelas, habilite Row Security e conceda apenas `CREATE` a usuários
