@@ -319,7 +319,13 @@ export async function addTransaction(
     databaseId: config.databaseId!,
     tableId: config.transactionsTableId!,
     rowId: ID.unique(),
-    data: { ...transaction, householdId: teamId },
+    data: {
+      ...transaction,
+      account: transaction.account ?? '',
+      notes: transaction.notes ?? '',
+      status: transaction.status ?? 'confirmed',
+      householdId: teamId,
+    },
     permissions: householdPermissions(teamId),
   })
 }
